@@ -1,3 +1,11 @@
+# Kinetik Notes Portable
+
+> **This is a modified version of [Kinetik Notes](https://github.com/WastedDesigner/KinetikNotes) 3.0.0** by Akila Sella Hennedige, changed in December 2026 so that the app keeps all of its own state in the folder it runs from. It is not the original and is not published by its author. What changed, and why, is in [PORTABLE.md](PORTABLE.md). Everything below the line is the original README, corrected only where the portable build behaves differently.
+
+**In short:** put `KinetikNotesPortable.exe` in a folder of its own and run it. It makes a `Data` folder (settings, one layout file per computer, error log) and a `Notes` folder beside itself, and writes nowhere else: nothing in `%APPDATA%`, nothing in Documents, nothing in the registry. Move, rename or sync the folder and it carries on.
+
+---
+
 # Kinetik Notes: Markdown sticky notes for the Windows desktop
 
 [![Latest release](https://img.shields.io/github/v/release/WastedDesigner/KinetikNotes?label=download)](../../releases/latest)
@@ -72,12 +80,12 @@ tags: [jmc, marking]
 ---
 ```
 
-Where each note sits on screen is kept in `%APPDATA%\KinetikNotes`, not in the notes, so moving a note never rewrites its file.
+Where each note sits on screen is kept in the `Data` folder beside the program (one layout file per computer), not in the notes, so moving a note never rewrites its file.
 
 ## Download and use
 
-1. Download `KinetikNotes.zip` from [Releases](../../releases/latest) and extract it anywhere.
-2. Run `KinetikNotes.exe` and choose your notes folder.
+1. Put `KinetikNotesPortable.exe` in a folder of its own, anywhere you can write to.
+2. Run it. Notes go in the `Notes` folder beside it unless you set another folder in Settings (see [PORTABLE.md](PORTABLE.md)).
 3. Right-click a note's title (or press its ⋯ button) for colours, reminders, attaching and more.
 
 ## Requirements
@@ -89,10 +97,10 @@ Windows 10 or 11 (64-bit) with the [.NET 10 Desktop Runtime](https://dotnet.micr
 Needs the .NET 10 SDK on Windows:
 
 ```
-dotnet publish KinetikNotes.csproj -c Release -p:PublishSingleFile=true -p:DebugType=none -o .
+dotnet publish KinetikNotes.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -o publish
 ```
 
-That writes `KinetikNotes.exe` in this folder. The editor uses [AvalonEdit](https://github.com/icsharpcode/AvalonEdit) (MIT), which `dotnet` downloads from NuGet.
+That writes `KinetikNotesPortable.exe` in `publish`. Every push is also built, tested and checked on a Windows machine by `.github/workflows/build.yml`. The editor uses [AvalonEdit](https://github.com/icsharpcode/AvalonEdit) (MIT), which `dotnet` downloads from NuGet.
 
 ### Code layout
 
@@ -100,10 +108,10 @@ That writes `KinetikNotes.exe` in this folder. The editor uses [AvalonEdit](http
 - `src/App`: the WPF app. `Theme/Kinetik.xaml` holds the design tokens and control styles; `NoteManager` runs the app; `NoteWindow` is a note on the desktop; `LibraryWindow` is the library; `Panels.cs` has quick note, reminders and attach.
 - `tests/Core.Tests`: checks for the core. Run them on any OS with `dotnet run --project tests/Core.Tests`.
 
-`KinetikNotes.exe --self-test C:\Temp\kn` runs a separate copy against sample notes in that scratch folder: it opens every window, saves screenshots to `shots`, checks editing, ticking, reminders and quick notes, then quits (exit code 0 when everything passes; details in `selftest.log`). It doesn't touch your notes or settings.
+`KinetikNotesPortable.exe --self-test C:\Temp\kn` runs a separate copy against sample notes in that scratch folder: it opens every window, saves screenshots to `shots`, checks editing, ticking, reminders and quick notes, then quits (exit code 0 when everything passes; details in `selftest.log`). It doesn't touch your notes or settings.
 
-`powershell -File package.ps1 -App KinetikNotes` (after the publish above) makes the release zip, checking every file in it against its SHA-256 hash.
+`tools/verify-portable.ps1` runs the built exe and checks that it writes only inside its own folder, that moving the folder keeps the notes and the layout, and that absolute, relative and `%VARIABLE%` notes folders work.
 
 ## License
 
-[GPL-3.0-or-later](LICENSE). Copyright © 2026 Akila Sella Hennedige.
+[GPL-3.0-or-later](LICENSE). Copyright © 2026 Akila Sella Hennedige. The portable modifications are released under the same licence.

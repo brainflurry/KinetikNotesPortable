@@ -31,6 +31,7 @@ static class Program
             Attaching();
             SnapMaths();
             Settings(root);
+            PortablePaths(root);
         }
         finally { try { Directory.Delete(root, true); } catch (IOException) { } }
         Console.WriteLine($"{passed} passed, {failed} failed");
@@ -211,5 +212,115 @@ static class Program
         var st = new AppSettings { Theme = "Neon", SnapDistance = 500, DefaultColour = "nope" };
         st.Sanitize();
         Check(st.Theme == "Runner dark" && st.SnapDistance == 60 && st.DefaultColour == "white", "settings sanitised");
+    }
+
+    // Kinetik Notes Portable: everything hangs off the app folder, and the notes folder is kept as typed.
+    static void PortablePaths(string root)
+    {
+        char sep = Path.DirectorySeparatorChar;
+        var app = Path.Combine(root, "drive1", "Apps", "KN");
+        var moved = Path.Combine(root, "drive2", "Somewhere", "Else", "KN");
+
+        // The app folder comes from the exe's own path, with the base directory as the fallback.
+        Check(Portable.AppFolder(Path.Combine(app, "KinetikNotesPortable.exe"), "unused") == app, "app folder is the exe's folder");
+        Check(Portable.AppFolder(null, app + sep) == app, "app folder falls back to the base directory");
+        Check(Portable.AppFolder("", app) == app, "empty process path falls back");
+        Check(Portable.DataFolder(app) == Path.Combine(app, "Data"), "data folder is Data inside the app folder");
+
+        // Relative folders are taken from the app folder.
+        Check(Portable.ResolveNotesFolder(app, "Notes") == Path.Combine(app, "Notes"), "relative folder resolves from the app folder");
+        Check(Portable.ResolveNotesFolder(app, "") == Path.Combine(app, "Notes"), "blank folder means Notes");
+        Check(Portable.ResolveNotesFolder(app, "  Notes  ") == Path.Combine(app, "Notes"), "folder is trimmed");
+        Check(Portable.ResolveNotesFolder(app, ".." + sep + "MyNotes") == Path.Combine(root, "drive1", "Apps", "MyNotes"), "parent-relative folder resolves");
+        Check(Portable.ResolveNotesFolder(moved, "Notes") == Path.Combine(moved, "Notes"), "relative folder follows the app folder when it moves");
+
+        // Absolute folders are used as they are, wherever the app folder is.
+        var abs = Path.Combine(root, "elsewhere", "notes");
+        Check(Portable.ResolveNotesFolder(app, abs) == abs && Portable.ResolveNotesFolder(moved, abs) == abs, "absolute folder passes through");
+        if (OperatingSystem.IsWindows())
+        {
+            Check(Portable.ResolveNotesFolder(@"D:\Apps\KN", @".\Notes") == @"D:\Apps\KN\Notes", "dot-relative folder (Windows)");
+            Check(Portable.ResolveNotesFolder(@"D:\Apps\KN", @"..\..\Documents\Notes") == @"D:\Documents\Notes", "two levels up (Windows)");
+            Check(Portable.ResolveNotesFolder(@"D:\Apps\KN", @"C:\folder\another-folder\notes") == @"C:\folder\another-folder\notes", "drive path passes through (Windows)");
+            Check(Portable.ResolveNotesFolder(@"D:\Apps\KN", @"\\server\share\notes") == @"\\server\share\notes", "UNC path passes through (Windows)");
+            Check(Portable.ResolveNotesFolder(@"D:\Apps\KN", "Notes") == @"D:\Apps\KN\Notes" && Portable.ResolveNotesFolder(@"E:\Other\KN", "Notes") == @"E:\Other\KN\Notes", "relative folder on two drives (Windows)");
+            Check(Portable.AppFolder(@"D:\KinetikNotesPortable.exe", "unused") == @"D:\", "app folder at a drive root keeps its slash (Windows)");
+        }
+
+        // Environment variables are filled in; unknown ones are caught, not treated as a folder name.
+        Environment.SetEnvironmentVariable("KN_TEST_HOME", abs);
+        Environment.SetEnvironmentVariable("KN_TEST_MISSING_VARIABLE", null);
+        Check(Portable.ResolveNotesFolder(app, "%KN_TEST_HOME%" + sep + "Sub") == Path.Combine(abs, "Sub"), "environment variable resolves");
+        Check(!Portable.HasUnknownVariable("%KN_TEST_HOME%" + sep + "Sub"), "known variable is not flagged");
+        Check(Portable.HasUnknownVariable("%KN_TEST_MISSING_VARIABLE%" + sep + "Notes"), "unknown variable is flagged");
+        Check(!Portable.HasUnknownVariable("Notes 100%"), "a lone percent sign is not a variable");
+        Check(!Portable.TryReach(app, "%KN_TEST_MISSING_VARIABLE%" + sep + "Notes", out _, out var why) && why.Length > 0 && !Directory.Exists(app), "unknown variable is unreachable and creates nothing");
+
+        // A missing folder that can be reached is made.
+        Check(Portable.TryReach(app, "Notes", out var made, out _) && made == Path.Combine(app, "Notes") && Directory.Exists(made), "missing notes folder is created");
+        Check(Portable.TryReach(app, abs, out var madeAbs, out _) && madeAbs == abs && Directory.Exists(abs), "missing absolute folder is created");
+
+        // The layout file name comes from the folder as typed plus the computer, never from where it points.
+        var name = Portable.LayoutFileName("Notes", "PC-ONE");
+        Check(name.StartsWith("layout-") && name.EndsWith("-PC-ONE.json") && name.Length == "layout-".Length + 12 + "-PC-ONE.json".Length, "layout file name shape (" + name + ")");
+        Check(Portable.LayoutFileName(".\\Notes\\", "pc-one") == name && Portable.LayoutFileName("notes/", "PC-ONE") == name && Portable.LayoutFileName(" NOTES ", "PC-ONE") == name, "layout name ignores case, separators and a leading dot");
+        Check(Portable.LayoutFileName("", "PC-ONE") == name, "blank folder shares the Notes layout");
+        Check(Portable.LayoutFileName("Notes", "PC-TWO") != name, "each computer has its own layout");
+        Check(Portable.LayoutFileName("..\\MyNotes", "PC-ONE") != name, "each configured folder has its own layout");
+        Check(Portable.LayoutFileName("..\\MyNotes", "PC-ONE") == Portable.LayoutFileName("../MyNotes/", "PC-ONE"), "parent-relative layout name is stable");
+        Check(Portable.LayoutFileName("Notes", "bad name:*?") == Portable.LayoutFileName("Notes", "BAD_NAME___") && Portable.LayoutFileName("Notes", "").EndsWith("-PC.json"), "computer name is made safe for a file name");
+        // Moving the whole app folder: the notes folder moves with it, the layout file name does not change.
+        Check(Portable.ResolveNotesFolder(app, "Notes") != Portable.ResolveNotesFolder(moved, "Notes")
+            && Path.Combine(Portable.DataFolder(app), Portable.LayoutFileName("Notes", "PC-ONE")).Substring(app.Length) == Path.Combine(Portable.DataFolder(moved), Portable.LayoutFileName("Notes", "PC-ONE")).Substring(moved.Length),
+            "layout file keeps its name and place inside the app folder when the app folder moves");
+
+        // The layout itself survives the move: saved under one app folder, copied, loaded under the other.
+        var layout = new Layout { Folder = "Notes" };
+        var place = layout.For("Welcome.md", true);
+        place.X = 321; place.Y = 234; place.W = 280; place.H = 190; place.Rolled = true; place.Edge = "right"; place.Group = "g1";
+        layout.For("Hidden.md", false);
+        var before = Path.Combine(Portable.DataFolder(app), Portable.LayoutFileName("Notes", "PC-ONE"));
+        Json.Save(before, layout);
+        var after = Path.Combine(Portable.DataFolder(moved), Portable.LayoutFileName("Notes", "PC-ONE"));
+        Directory.CreateDirectory(Path.GetDirectoryName(after)!);
+        File.Copy(before, after);
+        var kept = Json.LoadOrNew<Layout>(after);
+        var k = kept.Notes["Welcome.md"];
+        Check(k.X == 321 && k.Y == 234 && k.W == 280 && k.H == 190 && k.Rolled && k.Edge == "right" && k.Group == "g1" && k.Visible && k.Number == 1
+            && !kept.Notes["Hidden.md"].Visible && kept.NextNumber == 3 && kept.Folder == "Notes", "layout survives moving the app folder");
+
+        // Settings: JSON beside nothing else, the folder kept exactly as typed through save and reload.
+        var cfg = Path.Combine(Portable.DataFolder(app), "settings.json");
+        Check(new AppSettings().Folder == "Notes" && Json.LoadOrNew<AppSettings>(cfg).Folder == "Notes", "default folder is Notes");
+        var typed = ".." + "\\" + ".." + "\\" + "Documents" + "\\" + "Notes";
+        var template = "# New note\n\n- [ ] \\ \"quoted\" \ttab\r\n%VAR% ünï";
+        var st = new AppSettings { Folder = typed, Template = template, Theme = "Signal light", Opacity = 80 };
+        for (int i = 0; i < 3; i++)
+        {
+            st.Sanitize();
+            Json.Save(cfg, st);
+            st = Json.LoadOrNew<AppSettings>(cfg);
+            _ = Portable.ResolveNotesFolder(app, st.Folder);   // resolving must never change what is stored
+        }
+        Check(st.Folder == typed, "relative folder is kept as typed across save and reload (" + st.Folder + ")");
+        Check(st.Template == template, "multi-line template round trips");
+        Check(st.Theme == "Signal light" && st.Opacity == 80, "other settings round trip");
+        var text = File.ReadAllText(cfg);
+        Check(!text.Contains("drive1") && !text.Contains("StartWithWindows") && !text.Contains("Migrated2x"), "settings file holds no resolved path and no removed settings");
+        Check(!File.Exists(cfg + ".tmp"), "settings are written through a temp file that is gone afterwards");
+        foreach (var f in new[] { "%OneDriveConsumer%\\Documents\\Notes", "C:\\folder1\\folder2\\Notes", "\\\\server\\share\\notes", ".\\Notes", "Notes" })
+        {
+            Json.Save(cfg, new AppSettings { Folder = f });
+            var again = Json.LoadOrNew<AppSettings>(cfg);
+            again.Sanitize();
+            Check(again.Folder == f, "folder kept as typed: " + f);
+        }
+        // A settings file from the stock app (extra keys) still loads; the removed keys are simply dropped.
+        File.WriteAllText(cfg, "{ \"Folder\": \"Notes\", \"StartWithWindows\": true, \"Migrated2x\": true, \"Theme\": \"Runner cyan\" }");
+        var old = Json.LoadOrNew<AppSettings>(cfg);
+        Check(old.Folder == "Notes" && old.Theme == "Runner cyan", "stock settings file loads");
+        var blank = new AppSettings { Folder = "   " };
+        blank.Sanitize();
+        Check(blank.Folder == "Notes", "blank folder becomes Notes");
     }
 }

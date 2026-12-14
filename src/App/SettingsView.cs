@@ -29,20 +29,48 @@ namespace KinetikNotes
             panel.Children.Add(new Border { Height = 4, Background = Ui.R("Ink"), Margin = new Thickness(0, 0, 0, 8) });
 
             // Notes folder
-            Section(panel, "01", "Notes folder", "Each note is a Markdown file here. Obsidian and other editors can share the folder.");
-            var path = new TextBlock { Text = s.Folder, Style = Ui.S("Mono"), Foreground = Ui.R("Ink"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
-            var folderRow = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
-            var change = Ui.Button("Change…", () =>
+            Section(panel, "01", "Notes folder", "Each note is a Markdown file here. Type a folder relative to the program (Notes, ..\\MyNotes), a full path (C:\\folder\\notes, \\\\server\\share\\notes), or use variables (%OneDriveConsumer%\\Notes). It is saved exactly as typed.");
+            var folderBox = Ui.Text(s.Folder);
+            folderBox.FontFamily = (FontFamily)Application.Current.FindResource("CodeFont");
+            folderBox.VerticalAlignment = VerticalAlignment.Center;
+            folderBox.Margin = new Thickness(0, 0, 12, 0);
+            System.Windows.Automation.AutomationProperties.SetName(folderBox, "Notes folder");
+            var preview = new TextBlock { Style = Ui.S("Mono"), Foreground = Ui.R("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
+            void ShowPreview(string configured, string? problem = null)
             {
-                var f = App.AskForFolder(s.Folder);
-                if (f == null || f == s.Folder) return;
-                s.Folder = f; path.Text = f;
+                string resolved;
+                try { resolved = Portable.HasUnknownVariable(configured) ? Portable.Expand(configured) : App.ResolveNotes(configured); }
+                catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is IOException) { resolved = configured; problem ??= ex.Message; }
+                preview.Text = problem == null ? "Points to: " + resolved : "Can't use " + resolved + ". " + problem + " Still using: " + mgr.Root;
+                preview.Foreground = Ui.R(problem == null ? "Muted" : "AccentText");
+            }
+            void CommitFolder(string typed)
+            {
+                typed = typed.Trim();
+                if (typed.Length == 0) typed = Portable.DefaultNotesFolder;
+                if (typed == s.Folder) { folderBox.Text = s.Folder; ShowPreview(s.Folder); return; }
+                // Only switch once the new folder can be reached; otherwise keep the old one and say why.
+                if (!Portable.TryReach(App.AppFolder, typed, out _, out var problem)) { ShowPreview(typed, problem); return; }
+                s.Folder = typed; folderBox.Text = typed;
                 Apply(true);
+                ShowPreview(typed);
+            }
+            folderBox.LostKeyboardFocus += (o, e) => CommitFolder(folderBox.Text);
+            folderBox.KeyDown += (o, e) => { if (e.Key == System.Windows.Input.Key.Enter) { CommitFolder(folderBox.Text); e.Handled = true; } };
+            var folderRow = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+            var change = Ui.Button("Browse…", () =>
+            {
+                var f = App.AskForFolder(mgr.Root);
+                if (f == null) return;
+                folderBox.Text = f;
+                CommitFolder(f);
             });
             DockPanel.SetDock(change, Dock.Right);
             folderRow.Children.Add(change);
-            folderRow.Children.Add(path);
+            folderRow.Children.Add(folderBox);
             panel.Children.Add(folderRow);
+            panel.Children.Add(preview);
+            ShowPreview(s.Folder);
             panel.Children.Add(Row(Ui.Check("Include subfolders (they appear as folders in the library)", s.Subfolders, v => { s.Subfolders = v; Apply(true); })));
 
             // Look
@@ -67,11 +95,10 @@ namespace KinetikNotes
             panel.Children.Add(Row(Ui.Button("Show every note on the desktop", mgr.ShowEveryNote)));
 
             // Keys
-            Section(panel, "04", "Keys and startup", "Hotkeys work from any app.");
+            Section(panel, "04", "Keys", "Hotkeys work from any app.");
             panel.Children.Add(Row(Ui.Check("Ctrl+Alt+N shows or hides the notes", s.ShowHideHotkey, v => { s.ShowHideHotkey = v; Apply(); })));
             panel.Children.Add(Row(Ui.Check("Ctrl+Alt+Space opens a quick note", s.QuickNoteHotkey, v => { s.QuickNoteHotkey = v; Apply(); })));
             panel.Children.Add(Row(Ui.Check("Ctrl+Alt+L opens this library", s.LibraryHotkey, v => { s.LibraryHotkey = v; Apply(); })));
-            panel.Children.Add(Row(Ui.Check("Start with Windows", s.StartWithWindows, v => { s.StartWithWindows = v; Apply(); })));
 
             // Template
             Section(panel, "05", "New note template", "What a new note starts with. Notes in a “Templates” folder are never shown.");
@@ -84,10 +111,10 @@ namespace KinetikNotes
 
             // About
             Section(panel, "06", "About", "");
-            panel.Children.Add(new TextBlock { Text = "Kinetik Notes " + App.Version + " · GPL-3.0-or-later · © 2026 Akila Sella Hennedige", Foreground = Ui.R("Ink2"), Margin = new Thickness(0, 0, 0, 8) });
+            panel.Children.Add(new TextBlock { Text = App.Name + " " + App.Version + " · a modified version of Kinetik Notes 3.0.0 · GPL-3.0-or-later · © 2026 Akila Sella Hennedige", TextWrapping = TextWrapping.Wrap, Foreground = Ui.R("Ink2"), Margin = new Thickness(0, 0, 0, 8) });
             var links = new WrapPanel();
             var gh = Ui.Button("GitHub page", () => NoteManager.Shell("https://github.com/WastedDesigner/KinetikNotes")); gh.Margin = new Thickness(0, 0, 8, 8);
-            var data = Ui.Button("Settings folder", () => NoteManager.Shell(App.DataFolder)); data.Margin = new Thickness(0, 0, 8, 8);
+            var data = Ui.Button("Data folder", () => NoteManager.Shell(App.DataFolder)); data.Margin = new Thickness(0, 0, 8, 8);
             links.Children.Add(gh); links.Children.Add(data);
             panel.Children.Add(links);
         }

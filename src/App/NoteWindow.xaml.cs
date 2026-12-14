@@ -574,7 +574,7 @@ namespace KinetikNotes
             m.Items.Add(Menus.Item("Hide from desktop", () => mgr.SetVisible(NoteKey, false), "Esc"));
             m.Items.Add(Menus.Item("Delete note…", () =>
             {
-                if (MessageBox.Show(this, "Delete “" + d.Title + "”?\n\nThe file is moved to the .kinetik-recovery folder beside it, so you can get it back.", "Kinetik Notes", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
+                if (MessageBox.Show(this, "Delete “" + d.Title + "”?\n\nThe file is moved to the .kinetik-recovery folder beside it, so you can get it back.", App.Name, MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
                     mgr.Delete(NoteKey);
             }));
             m.Opened += (s, e) => menuOpen = true;

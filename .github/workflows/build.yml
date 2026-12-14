@@ -1,0 +1,74 @@
+name: Build and verify
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Source audit (no AppData, Documents or registry)
+        shell: pwsh
+        run: |
+          $hits = Get-ChildItem src -Recurse -Include *.cs,*.xaml | Select-String -CaseSensitive -Pattern 'SpecialFolder|ApplicationData|GetFolderPath|Registry\.|RegistryKey|%APPDATA%|%LOCALAPPDATA%'
+          if ($hits) { $hits | ForEach-Object { Write-Host $_ }; throw "Source audit failed: $($hits.Count) reference(s)" }
+          Write-Host "Source audit passed: no AppData, Documents or registry references in src."
+
+      - name: Unit tests
+        run: dotnet run --project tests/Core.Tests -c Release
+
+      - name: Publish (Release, win-x64)
+        run: dotnet publish KinetikNotes.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -o publish
+
+      - name: List publish output
+        shell: pwsh
+        run: Get-ChildItem publish -Recurse | Format-Table Name, Length
+
+      - name: Portable checks on the built exe
+        shell: pwsh
+        run: ./tools/verify-portable.ps1 -Exe publish/KinetikNotesPortable.exe -Out verify-out
+
+      - name: Self-test (the app's own UI check)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $scratch = Join-Path $env:RUNNER_TEMP 'kn-selftest'
+          $p = Start-Process -FilePath (Resolve-Path publish/KinetikNotesPortable.exe) -ArgumentList '--self-test', $scratch -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host 'self-test timed out' }
+          New-Item -ItemType Directory -Force verify-out/selftest | Out-Null
+          Copy-Item (Join-Path $scratch 'selftest.log') verify-out/selftest -ErrorAction SilentlyContinue
+          Copy-Item (Join-Path $scratch 'shots') verify-out/selftest -Recurse -ErrorAction SilentlyContinue
+          Copy-Item (Join-Path $scratch 'data') verify-out/selftest -Recurse -ErrorAction SilentlyContinue
+          Get-Content (Join-Path $scratch 'selftest.log') -ErrorAction SilentlyContinue
+          Write-Host "self-test exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+      - name: Upload exe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: KinetikNotesPortable
+          path: |
+            publish/KinetikNotesPortable.exe
+            README.md
+            PORTABLE.md
+            LICENSE
+
+      - name: Upload check results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-out
+          path: verify-out

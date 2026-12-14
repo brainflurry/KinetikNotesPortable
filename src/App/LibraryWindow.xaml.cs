@@ -307,7 +307,7 @@ namespace KinetikNotes
             buttons.Children.Add(SmallButton("Show in Explorer", () => mgr.ShowInExplorer(key)));
             buttons.Children.Add(SmallButton("Delete…", () =>
             {
-                if (MessageBox.Show(this, "Delete “" + d.Title + "”?\n\nThe file is moved to the .kinetik-recovery folder beside it.", "Kinetik Notes", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
+                if (MessageBox.Show(this, "Delete “" + d.Title + "”?\n\nThe file is moved to the .kinetik-recovery folder beside it.", App.Name, MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
                     mgr.Delete(key);
             }));
             Detail.Children.Add(buttons);

@@ -8,7 +8,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using KinetikNotes.Core;
-using Microsoft.Win32;
 
 namespace KinetikNotes
 {
@@ -56,7 +55,7 @@ namespace KinetikNotes
         public void Start()
         {
             OpenFolder();
-            tray = new Tray("Kinetik Notes", ToggleAll, BuildTrayMenu);
+            tray = new Tray(App.Name, ToggleAll, BuildTrayMenu);
             hotkeys = new Hotkeys();
             hotkeys.Pressed += OnHotkey;
             RegisterHotkeys();
@@ -67,18 +66,18 @@ namespace KinetikNotes
             UpdateTitlePolling();
         }
 
-        static string LayoutPathFor(string folder)
-        {
-            var hash = TextFile.Hash(Encoding.UTF8.GetBytes(Path.GetFullPath(folder).TrimEnd('\\', '/').ToUpperInvariant())).Substring(0, 12);
-            return Path.Combine(App.DataFolder, "layout-" + hash + ".json");
-        }
+        /// <summary>
+        /// One layout file for each configured folder on each computer, in the Data folder. The name comes from the
+        /// folder as it is written in the settings, not from where it points, so moving the app folder keeps it.
+        /// </summary>
+        static string LayoutPathFor(string configured) => Path.Combine(App.DataFolder, Portable.LayoutFileName(configured, Environment.MachineName));
 
         void OpenFolder()
         {
             Layout = Json.LoadOrNew<Layout>(LayoutPathFor(Settings.Folder));
             Layout.Folder = Settings.Folder;
             bool firstRun = Layout.Notes.Count == 0;
-            store = new NoteStore(Settings.Folder, Settings.Subfolders);
+            store = new NoteStore(App.ResolveNotes(Settings.Folder), Settings.Subfolders);
             int shown = 0;
             foreach (var n in store.LoadAll().OrderByDescending(n => n.Doc.Pinned).ThenByDescending(n => n.Modified))
             {
@@ -285,10 +284,10 @@ namespace KinetikNotes
         public static void Shell(string target)
         {
             try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
-            catch (System.ComponentModel.Win32Exception ex) { MessageBox.Show(ex.Message, "Kinetik Notes"); }
+            catch (System.ComponentModel.Win32Exception ex) { MessageBox.Show(ex.Message, App.Name); }
         }
 
-        public void Notify(string message) => MessageBox.Show(message, "Kinetik Notes", MessageBoxButton.OK, MessageBoxImage.Information);
+        public void Notify(string message) => MessageBox.Show(message, App.Name, MessageBoxButton.OK, MessageBoxImage.Information);
 
         // ------------------------------------------------------------------ windows on the desktop
 
@@ -623,7 +622,6 @@ namespace KinetikNotes
             Json.Save(App.SettingsPath, s);
             Themes.Apply(s.Theme);
             RegisterHotkeys();
-            SetStartup(s.StartWithWindows);
             if (folderChanged)
             {
                 CloseFolder();
@@ -640,7 +638,7 @@ namespace KinetikNotes
             if (Settings.ShowHideHotkey) { if (!hotkeys.Register(HotkeyShowHide, ca, 0x4E)) failed.Add("Ctrl+Alt+N"); } else hotkeys.Unregister(HotkeyShowHide);
             if (Settings.QuickNoteHotkey) { if (!hotkeys.Register(HotkeyQuick, ca, 0x20)) failed.Add("Ctrl+Alt+Space"); } else hotkeys.Unregister(HotkeyQuick);
             if (Settings.LibraryHotkey) { if (!hotkeys.Register(HotkeyLibrary, ca, 0x4C)) failed.Add("Ctrl+Alt+L"); } else hotkeys.Unregister(HotkeyLibrary);
-            if (tray != null) tray.Text = failed.Count == 0 ? "Kinetik Notes " + App.Version : "Kinetik Notes: " + string.Join(", ", failed) + " in use";
+            if (tray != null) tray.Text = failed.Count == 0 ? App.Name + " " + App.Version : App.Name + ": " + string.Join(", ", failed) + " in use";
         }
 
         void OnHotkey(int id)
@@ -648,21 +646,6 @@ namespace KinetikNotes
             if (id == HotkeyShowHide) ToggleAll();
             else if (id == HotkeyQuick) QuickNote();
             else if (id == HotkeyLibrary) ShowLibrary();
-        }
-
-        static void SetStartup(bool on)
-        {
-            if (App.SelfTesting) return;
-            try
-            {
-                using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
-                {
-                    if (on && Environment.ProcessPath != null) k.SetValue("Kinetik Notes", "\"" + Environment.ProcessPath + "\"");
-                    else if (k.GetValue("Kinetik Notes") != null) k.DeleteValue("Kinetik Notes");
-                }
-            }
-            catch (UnauthorizedAccessException) { }
-            catch (System.Security.SecurityException) { }
         }
 
         ContextMenu BuildTrayMenu()

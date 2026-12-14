@@ -3,9 +3,9 @@
 *.zip
 dist/
 *-settings.reg
-.github/
 *.zip.sha256
 release-manifest.json
 
 bin/
 obj/
+publish/

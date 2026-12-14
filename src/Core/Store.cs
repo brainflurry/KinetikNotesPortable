@@ -178,11 +178,11 @@ namespace KinetikNotes.Core
 
     public sealed class AppSettings
     {
-        public string Folder { get; set; } = "";
+        /// <summary>The notes folder exactly as typed: relative to the app folder, absolute, or with %VARIABLES%. Never the resolved path.</summary>
+        public string Folder { get; set; } = Portable.DefaultNotesFolder;
         public bool Subfolders { get; set; } = true;
         public string Theme { get; set; } = "Runner dark";   // Signal dark, Signal light, Runner dark, Runner light, Runner cyan
         public string DefaultColour { get; set; } = "white";
-        public bool StartWithWindows { get; set; }
         public bool ShowHideHotkey { get; set; } = true;     // Ctrl+Alt+N
         public bool QuickNoteHotkey { get; set; } = true;    // Ctrl+Alt+Space
         public bool LibraryHotkey { get; set; } = true;      // Ctrl+Alt+L
@@ -193,7 +193,6 @@ namespace KinetikNotes.Core
         public double FontSize { get; set; } = 15;
         public bool Shadows { get; set; } = true;
         public string Template { get; set; } = "# New note\n\n- [ ] ";
-        public bool Migrated2x { get; set; }
 
         public static readonly string[] ThemeNames = { "Runner dark", "Runner light", "Runner cyan", "Signal dark", "Signal light" };
 
@@ -204,6 +203,8 @@ namespace KinetikNotes.Core
             SnapDistance = Math.Clamp(SnapDistance, 0, 60); SnapGap = Math.Clamp(SnapGap, 0, 40);
             Opacity = Math.Clamp(Opacity, 30, 100); FontSize = Math.Clamp(FontSize, 10, 24);
             Template ??= "# New note\n\n- [ ] ";
+            Folder = (Folder ?? "").Trim();
+            if (Folder.Length == 0) Folder = Portable.DefaultNotesFolder;
         }
     }
 
