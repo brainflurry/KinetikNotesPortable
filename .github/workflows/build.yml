@@ -5,6 +5,11 @@ on:
     branches: [main]
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Publish a release with this tag (for example v3.0.0-portable). Leave empty to only build and check.'
+        required: false
+        default: ''
 
 permissions:
   contents: write   # needed only by the release step, which runs on version tags
@@ -74,13 +79,15 @@ jobs:
           name: verify-out
           path: verify-out
 
-      - name: Publish release (version tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish release (when asked for, or on a version tag)
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = '${{ github.ref_name }}'
+          $tag = '${{ inputs.release_tag }}'
+          if (-not $tag) { $tag = '${{ github.ref_name }}' }
+          if ($tag -notmatch '^v[0-9][0-9A-Za-z.\-]*$') { throw "Not a version tag: $tag" }
           $stage = Join-Path $env:RUNNER_TEMP 'KinetikNotesPortable'
           New-Item -ItemType Directory -Force $stage | Out-Null
           Copy-Item publish/KinetikNotesPortable.exe, README.md, PORTABLE.md, LICENSE $stage
@@ -94,4 +101,4 @@ jobs:
 
           SHA-256 of KinetikNotesPortable.exe: $hash
           "@
-          gh release create $tag $zip --title "Kinetik Notes Portable $tag" --notes $notes
+          gh release create $tag $zip --target ${{ github.sha }} --title "Kinetik Notes Portable $tag" --notes $notes
