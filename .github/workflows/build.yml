@@ -3,10 +3,11 @@ name: Build and verify
 on:
   push:
     branches: [main]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # needed only by the release step, which runs on version tags
 
 jobs:
   build:
@@ -72,3 +73,25 @@ jobs:
         with:
           name: verify-out
           path: verify-out
+
+      - name: Publish release (version tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = '${{ github.ref_name }}'
+          $stage = Join-Path $env:RUNNER_TEMP 'KinetikNotesPortable'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item publish/KinetikNotesPortable.exe, README.md, PORTABLE.md, LICENSE $stage
+          $zip = Join-Path $env:RUNNER_TEMP "KinetikNotesPortable-$tag.zip"
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
+          $hash = (Get-FileHash (Join-Path $stage 'KinetikNotesPortable.exe') -Algorithm SHA256).Hash
+          $notes = @"
+          Kinetik Notes Portable is a modified version of Kinetik Notes 3.0.0 by Akila Sella Hennedige (GPL-3.0-or-later). It keeps all of its own state in the folder it runs from. See PORTABLE.md for what is different.
+
+          Needs Windows 10 or 11 (64-bit) with the .NET 10 Desktop Runtime (x64). The exe is not code-signed, so Windows SmartScreen will ask before the first run.
+
+          SHA-256 of KinetikNotesPortable.exe: $hash
+          "@
+          gh release create $tag $zip --title "Kinetik Notes Portable $tag" --notes $notes
