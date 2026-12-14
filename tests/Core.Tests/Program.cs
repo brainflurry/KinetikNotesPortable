@@ -26,6 +26,7 @@ static class Program
             Parsing();
             Edits();
             Files(root);
+            OwnWrites(root);
             Store(root);
             ReminderMaths();
             Attaching();
@@ -119,6 +120,44 @@ static class Program
 
         var moved = SafeFile.MoveToRecovery(second);
         Check(!File.Exists(second) && File.Exists(moved), "delete moves to recovery");
+    }
+
+    static void OwnWrites(string root)
+    {
+        var lines = new System.Collections.Generic.List<string>();
+        Action<string> h = l => { lock (lines) lines.Add(l); };
+        SafeFile.Diagnostic += h;
+        try
+        {
+            var path = SafeFile.CreateNew(root, "Own note", "base");
+            var r0 = TextFile.Read(path).Revision;
+            Check(SafeFile.WroteRecently(path, r0), "CreateNew is remembered");
+            Check(!SafeFile.WroteRecently(path, TextFile.Hash(new byte[] { 1, 2, 3 })), "other hash is not remembered");
+            Check(!SafeFile.WroteRecently(path, null) && !SafeFile.WroteRecently(path, ""), "null and empty are never remembered");
+            if (OperatingSystem.IsWindows()) Check(SafeFile.WroteRecently(path.ToUpperInvariant(), r0), "record is case-insensitive on the path");
+
+            var r1 = SafeFile.Update(path, r0, t => t + "a");
+            var v1 = File.ReadAllBytes(path);
+            var r2 = SafeFile.Update(path, r1, t => t + "b");
+            Check(File.ReadAllText(path).EndsWith("ab"), "chained updates apply in order");
+            Check(SafeFile.WroteRecently(path, r1) && SafeFile.WroteRecently(path, r2), "chained revisions are remembered");
+
+            // a stale read: the disk still holds the previous version this app wrote
+            File.WriteAllBytes(path, v1);
+            string r3 = "";
+            try { r3 = SafeFile.Update(path, r2, t => t + "c"); Check(true, "stale own read does not throw"); }
+            catch (NoteConflictException) { Check(false, "stale own read does not throw"); }
+            Check(File.ReadAllText(path).EndsWith("c"), "edit applied after a stale read");
+            Check(r3 == TextFile.Read(path).Revision, "stale-read update returns the file's revision");
+            lock (lines) Check(lines.Any(l => l.Contains("own-stale")), "own-stale diagnostic raised");
+
+            // a real foreign change still conflicts
+            File.WriteAllText(path, "written by another program");
+            Throws<NoteConflictException>(() => SafeFile.Update(path, r3, t => t + "d"), "foreign change still conflicts");
+            Check(File.ReadAllText(path) == "written by another program", "foreign text left untouched");
+            lock (lines) Check(lines.Any(l => l.Contains("foreign")), "foreign diagnostic raised");
+        }
+        finally { SafeFile.Diagnostic -= h; }
     }
 
     static void Store(string root)

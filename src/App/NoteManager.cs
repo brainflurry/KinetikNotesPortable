@@ -39,8 +39,11 @@ namespace KinetikNotes
 
         const int HotkeyShowHide = 1, HotkeyQuick = 2, HotkeyLibrary = 3, HotkeyNew = 4;
 
+        static bool diagnosticHooked;
+
         public NoteManager(AppSettings settings)
         {
+            if (!diagnosticHooked) { diagnosticHooked = true; SafeFile.Diagnostic += line => App.Log(new IOException("save check: " + line)); }
             Settings = settings;
             reminderTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
             reminderTimer.Tick += (s, e) => CheckReminders();
@@ -206,7 +209,7 @@ namespace KinetikNotes
             var n = Get(key) ?? throw new IOException("The note no longer exists.");
             var rev = SafeFile.Update(n.Path, revision, t => NoteDocument.WithBody(t, body));
             var fresh = store.Load(n.Path);
-            if (fresh != null) { notes[key] = fresh; NotesChanged?.Invoke(); }
+            if (fresh != null) { if (fresh.Revision == rev) notes[key] = fresh; NotesChanged?.Invoke(); }
             return rev;
         }
 

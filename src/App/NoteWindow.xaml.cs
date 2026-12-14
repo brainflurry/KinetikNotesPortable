@@ -81,7 +81,7 @@ namespace KinetikNotes
             note = n;
             if (editing)
             {
-                if (n.Revision != editRevision && !same)
+                if (n.Revision != editRevision && !same && !SafeFile.WroteRecently(n.Path, n.Revision))
                 {
                     changedElsewhere = true;
                     ShowBanner("This note just changed in another app. When you finish, your version is kept as a separate note.");

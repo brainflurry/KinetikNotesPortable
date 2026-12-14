@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -50,6 +51,54 @@ namespace KinetikNotes.Core
     {
         public const string RecoveryFolder = ".kinetik-recovery";
 
+        /// <summary>Raised with a short line whenever a revision check finds a mismatch (tolerated or not).</summary>
+        public static event Action<string>? Diagnostic;
+
+        // Revisions this process has written or created, per full path: lets the app recognise its own writes
+        // when a virtual drive serves stale reads or delivers change events late.
+        const int KeepRevisions = 12, KeepPaths = 500;
+        static readonly object ownLock = new object();
+        static readonly Dictionary<string, List<string>> own = new Dictionary<string, List<string>>();
+        static readonly List<string> ownOrder = new List<string>();
+
+        public static void Remember(string path, string revision)
+        {
+            if (string.IsNullOrEmpty(revision)) return;
+            var key = Path.GetFullPath(path).ToUpperInvariant();
+            lock (ownLock)
+            {
+                if (!own.TryGetValue(key, out var list))
+                {
+                    list = new List<string>();
+                    own[key] = list;
+                    ownOrder.Add(key);
+                    if (ownOrder.Count > KeepPaths) { own.Remove(ownOrder[0]); ownOrder.RemoveAt(0); }
+                }
+                list.Remove(revision);
+                list.Add(revision);
+                if (list.Count > KeepRevisions) list.RemoveAt(0);
+            }
+        }
+
+        public static bool WroteRecently(string path, string? revision)
+        {
+            if (string.IsNullOrEmpty(revision)) return false;
+            var key = Path.GetFullPath(path).ToUpperInvariant();
+            lock (ownLock) return own.TryGetValue(key, out var list) && list.Contains(revision);
+        }
+
+        static void Report(string path, string? expected, string? found, string kind)
+        {
+            try
+            {
+                var h = Diagnostic;
+                if (h != null) h(path + " expected " + Short(expected) + " found " + Short(found) + " " + kind);
+            }
+            catch (Exception) { }
+        }
+
+        static string Short(string? r) => string.IsNullOrEmpty(r) ? "-" : (r.Length > 8 ? r.Substring(0, 8) : r);
+
         public static string Update(string path, string expectedRevision, Func<string, string> edit)
         {
             path = Path.GetFullPath(path);
@@ -62,7 +111,25 @@ namespace KinetikNotes.Core
                     if (!held) throw new IOException("Another Kinetik app is editing this note. Try again.");
                     var doc = TextFile.Read(path);
                     if (!string.IsNullOrEmpty(expectedRevision) && expectedRevision != doc.Revision)
-                        throw new NoteConflictException("The note changed in another editor.");
+                    {
+                        if (!WroteRecently(path, doc.Revision))
+                        {
+                            Report(path, expectedRevision, doc.Revision, "foreign");
+                            throw new NoteConflictException("The note changed in another editor.");
+                        }
+                        Report(path, expectedRevision, doc.Revision, "own-stale");
+                        for (int i = 0; i < 5 && doc.Revision != expectedRevision; i++)
+                        {
+                            Thread.Sleep(150);
+                            doc = TextFile.Read(path);
+                            if (doc.Revision != expectedRevision && !WroteRecently(path, doc.Revision))
+                            {
+                                Report(path, expectedRevision, doc.Revision, "foreign");
+                                throw new NoteConflictException("The note changed in another editor.");
+                            }
+                        }
+                    }
+                    if (!string.IsNullOrEmpty(expectedRevision) && doc.Revision == expectedRevision) Remember(path, doc.Revision);
                     var text = edit(doc.Text);
                     if (text == null || text == doc.Text) return doc.Revision;
                     var bytes = doc.Encode(text);
@@ -73,9 +140,19 @@ namespace KinetikNotes.Core
                     try
                     {
                         using (var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { fs.Write(bytes, 0, bytes.Length); fs.Flush(true); }
-                        if (FileHash(path) != doc.Revision) throw new NoteConflictException("The note changed while saving. Nothing was replaced.");
+                        var before = FileHash(path);
+                        if (before != doc.Revision)
+                        {
+                            if (!WroteRecently(path, before))
+                            {
+                                Report(path, doc.Revision, before, "foreign");
+                                throw new NoteConflictException("The note changed while saving. Nothing was replaced.");
+                            }
+                            Report(path, doc.Revision, before, "own-stale");
+                        }
+                        Remember(path, TextFile.Hash(bytes));
                         File.Replace(temp, path, recovery);
-                        if (FileHash(recovery) != doc.Revision)
+                        if (!RecoveryIsOurs(path, recovery, doc.Revision))
                             throw new NoteConflictException("A simultaneous edit was detected. Both versions were kept; the other one is at:\n" + recovery);
                         PruneRecovery(recoveryDir, Path.GetFileName(path));
                         return TextFile.Hash(bytes);
@@ -100,6 +177,7 @@ namespace KinetikNotes.Core
                     {
                         var bytes = new UTF8Encoding(false).GetBytes(text);
                         fs.Write(bytes, 0, bytes.Length);
+                        Remember(path, TextFile.Hash(bytes));
                     }
                     return path;
                 }
@@ -130,6 +208,23 @@ namespace KinetikNotes.Core
         }
 
         static string MutexName(string path) => "Kinetik.Edit." + TextFile.Hash(Encoding.UTF8.GetBytes(path.ToUpperInvariant())).Replace("-", "");
+
+        /// <summary>True unless the replaced copy is readable and holds a version this app never wrote.</summary>
+        static bool RecoveryIsOurs(string path, string recovery, string revision)
+        {
+            string? h = null;
+            for (int i = 0; i < 4; i++)
+            {
+                if (i > 0) Thread.Sleep(150);
+                try { h = FileHash(recovery); }
+                catch (IOException) { Report(path, revision, null, "own-stale"); return true; }
+                catch (UnauthorizedAccessException) { Report(path, revision, null, "own-stale"); return true; }
+                if (h == revision) return true;
+            }
+            if (WroteRecently(path, h)) { Report(path, revision, h, "own-stale"); return true; }
+            Report(path, revision, h, "foreign");
+            return false;
+        }
 
         static string FileHash(string path)
         {
