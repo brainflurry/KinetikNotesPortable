@@ -83,18 +83,29 @@ Existing notes are never renamed.
 
 ## Hotkeys
 
-The three global hotkeys are set in Settings under Keys, and stored in
-`Data\settings.json` as `ShowHideKeys`, `QuickNoteKeys` and `LibraryKeys`.
+The four global hotkeys are set in Settings under Keys, and stored in
+`Data\settings.json` as `NewNoteKeys`, `ShowHideKeys`, `QuickNoteKeys` and
+`LibraryKeys`.
 
+- Make a new note: Ctrl+Alt+M
 - Show or hide the notes: Ctrl+Alt+N
 - Quick note: Ctrl+Alt+Space
 - Library: Ctrl+Alt+L
+
+Make a new note opens a new note straight on the desktop, ready to type in.
+Quick note opens a small capture window with colour, pin and reminder options.
 
 Click a key box and press the combination. Backspace or Delete puts the
 default back, and Esc cancels. Untick the box to turn that hotkey off. A
 combination needs Ctrl, Alt or Win, except the function keys F1-F24, which
 can be used alone. If another program already uses a combination, the tray
 icon's tooltip says so.
+
+## Themes
+
+The five original themes are unchanged. Runner cool is the one addition: it
+is the same as Runner dark, with the yellow accent replaced by blue (#2A5DA1)
+and white text on the blue blocks. Choose it in Settings under Look.
 
 ## Starting with Windows
 

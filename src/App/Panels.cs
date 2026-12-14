@@ -153,7 +153,7 @@ namespace KinetikNotes
             if (mgr.Settings.QuickNoteHotkey)
             {
                 var keys = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(16, 0, 0, 0) };
-                foreach (var k in new[] { "Ctrl", "Alt", "Space" })
+                foreach (var k in mgr.Settings.QuickNoteKeys.Split('+'))
                     keys.Children.Add(new Border { BorderBrush = Ui.R("Line3"), BorderThickness = new Thickness(1), Padding = new Thickness(5, 3, 5, 3), Margin = new Thickness(0, 0, 4, 0), Child = Ui.Mono(k, Ui.R("Ink2")) });
                 HeaderContent.Children.Add(keys);
             }

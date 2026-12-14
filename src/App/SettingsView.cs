@@ -97,6 +97,7 @@ namespace KinetikNotes
 
             // Keys
             Section(panel, "04", "Keys", "Hotkeys work from any app. Click a box and press the keys you want; untick to turn one off.");
+            panel.Children.Add(KeyRow(mgr, "Make a new note", s.NewNoteHotkey, v => { s.NewNoteHotkey = v; Apply(); }, s.NewNoteKeys, AppSettings.DefaultNewNoteKeys, v => { s.NewNoteKeys = v; Apply(); }));
             panel.Children.Add(KeyRow(mgr, "Show or hide the notes", s.ShowHideHotkey, v => { s.ShowHideHotkey = v; Apply(); }, s.ShowHideKeys, AppSettings.DefaultShowHideKeys, v => { s.ShowHideKeys = v; Apply(); }));
             panel.Children.Add(KeyRow(mgr, "Open a quick note", s.QuickNoteHotkey, v => { s.QuickNoteHotkey = v; Apply(); }, s.QuickNoteKeys, AppSettings.DefaultQuickNoteKeys, v => { s.QuickNoteKeys = v; Apply(); }));
             panel.Children.Add(KeyRow(mgr, "Open this library", s.LibraryHotkey, v => { s.LibraryHotkey = v; Apply(); }, s.LibraryKeys, AppSettings.DefaultLibraryKeys, v => { s.LibraryKeys = v; Apply(); }));

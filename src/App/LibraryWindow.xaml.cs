@@ -89,7 +89,7 @@ namespace KinetikNotes
             Rows.Children.Clear();
             foreach (var n in list) Rows.Children.Add(Row(n));
             EmptyText.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            EmptyText.Text = mgr.Notes.Count == 0 ? "No notes yet. Press “+ New note”, or Ctrl+Alt+Space from anywhere." : "No notes match.";
+            EmptyText.Text = mgr.Notes.Count == 0 ? "No notes yet. Press “+ New note”" + (mgr.Settings.QuickNoteHotkey ? ", or " + mgr.Settings.QuickNoteKeys + " from anywhere." : ".") : "No notes match.";
             ShowDetail();
         }
 

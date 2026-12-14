@@ -122,7 +122,7 @@ try {
     }
     Check ($s.Template -ceq "# New note`n`n- [ ] ") 'the multi-line Template is intact'
     Check ($s.NoteName -ceq '$Y-$M-$D_$H$N$S_%COMPUTERNAME%') "settings.json has the default note name pattern (is '$($s.NoteName)')"
-    Check ($s.ShowHideKeys -ceq 'Ctrl+Alt+N' -and $s.QuickNoteKeys -ceq 'Ctrl+Alt+Space' -and $s.LibraryKeys -ceq 'Ctrl+Alt+L') 'settings.json has the three default hotkeys'
+    Check ($s.ShowHideKeys -ceq 'Ctrl+Alt+N' -and $s.QuickNoteKeys -ceq 'Ctrl+Alt+Space' -and $s.LibraryKeys -ceq 'Ctrl+Alt+L' -and $s.NewNoteKeys -ceq 'Ctrl+Alt+M' -and $s.NewNoteHotkey -eq $true) 'settings.json has the four default hotkeys'
     Check (Test-Path (Join-Path $app 'Notes\Welcome.md')) 'the welcome note is in <app folder>\Notes'
     $lay = Layouts $data
     Check ($lay.Count -eq 1) "exactly one layout file ($($lay.Name -join ', '))"
@@ -138,12 +138,12 @@ try {
     Check-NoLeaks 'after first run'
 
     # second run reads what the first wrote
-    $s.Theme = 'Signal light'; $s.Opacity = 77; $s.NoteName = '$T_$Y'; $s.ShowHideKeys = ' alt + ctrl+f8 '; $s.QuickNoteKeys = 'F9'; $s.LibraryKeys = 'not a key'
+    $s.Theme = 'Runner cool'; $s.Opacity = 77; $s.NoteName = '$T_$Y'; $s.ShowHideKeys = ' alt + ctrl+f8 '; $s.QuickNoteKeys = 'F9'; $s.LibraryKeys = 'not a key'
     Write-Json $settingsPath $s
     $stamp = (Get-Item $settingsPath).LastWriteTimeUtc
     $r = Run-App $exeA { (Get-Item $settingsPath).LastWriteTimeUtc -gt $stamp }
     $s = Read-Json $settingsPath
-    Check ($s.Theme -ceq 'Signal light' -and $s.Opacity -eq 77 -and $s.Folder -ceq 'Notes') 'a second run reads Data\settings.json and keeps its values'
+    Check ($s.Theme -ceq 'Runner cool' -and $s.Opacity -eq 77 -and $s.Folder -ceq 'Notes') 'a second run reads Data\settings.json and keeps its values'
     Check ($s.NoteName -ceq '$T_$Y') "a changed note name pattern is kept (is '$($s.NoteName)')"
     Check ($s.ShowHideKeys -ceq 'Ctrl+Alt+F8' -and $s.QuickNoteKeys -ceq 'F9') "changed hotkeys are kept, in tidy form ('$($s.ShowHideKeys)', '$($s.QuickNoteKeys)')"
     Check ($s.LibraryKeys -ceq 'Ctrl+Alt+L') "an unreadable hotkey goes back to its default (is '$($s.LibraryKeys)')"

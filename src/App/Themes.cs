@@ -19,6 +19,7 @@ namespace KinetikNotes
             // page, sidebar, card, hover, field, border, text, secondary text (same order as Kinetik Stats)
             public Color[] P = new Color[8];
             public Color Accent, AccentText, Highlight;
+            public Color? OnAccent;   // ink on a solid accent block; null = dark or light, chosen from the accent
             public string Display = "", Title = "", Body = "", Label = "";
         }
 
@@ -36,6 +37,8 @@ namespace KinetikNotes
                 Accent = C(255,242,0), AccentText = C(0,112,119), Highlight = C(0,112,119), Display = RunnerDisplay, Title = RunnerTitle, Body = RunnerBody, Label = RunnerLabel },
             new Theme { Name = "Runner cyan", P = P(C(10,29,44), C(10,25,39), C(15,41,56), C(22,56,69), C(18,45,59), C(48,106,119), C(233,249,250), C(157,198,208)),
                 Accent = C(0,235,230), AccentText = C(0,235,230), Highlight = C(255,242,0), Display = RunnerDisplay, Title = RunnerTitle, Body = RunnerBody, Label = RunnerLabel },
+            new Theme { Name = "Runner cool", P = P(C(18,22,24), C(12,17,19), C(27,32,34), C(40,47,49), C(31,37,39), C(75,88,91), C(247,247,242), C(176,190,192)),
+                Accent = C(42,93,161), AccentText = C(42,93,161), Highlight = C(0,235,230), OnAccent = C(255,255,255), Display = RunnerDisplay, Title = RunnerTitle, Body = RunnerBody, Label = RunnerLabel },
             new Theme { Name = "Signal dark", P = P(C(18,18,18), C(18,18,18), C(24,24,24), C(40,40,40), C(36,36,36), C(85,85,85), C(242,240,234), C(170,170,170)),
                 Accent = C(255,90,0), AccentText = C(255,90,0), Highlight = C(255,138,61), Display = SignalDisplay, Title = SignalTitle, Body = SignalBody, Label = SignalLabel },
             new Theme { Name = "Signal light", Light = true, P = P(C(242,240,234), C(242,240,234), C(248,246,240), C(228,225,218), C(255,253,248), C(145,142,136), C(18,18,18), C(86,84,80)),
@@ -77,7 +80,7 @@ namespace KinetikNotes
             r["Brand"] = B(t.Accent);
             r["Highlight"] = B(t.Highlight);
             double lum = (0.2126 * t.Accent.R + 0.7152 * t.Accent.G + 0.0722 * t.Accent.B) / 255;
-            r["OnAccent"] = B(lum > 0.5 ? C(11, 11, 10) : C(242, 240, 234));
+            r["OnAccent"] = B(t.OnAccent ?? (lum > 0.5 ? C(11, 11, 10) : C(242, 240, 234)));
             r["Selection"] = B(Color.FromArgb(0x60, t.Accent.R, t.Accent.G, t.Accent.B));
             r["Desktop"] = B(t.Light ? Mix(page, C(0, 0, 0), 0.12) : Mix(page, C(255, 255, 255), 0.04));
             r["DisplayFont"] = new FontFamily(t.Display);

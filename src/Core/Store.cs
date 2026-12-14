@@ -181,12 +181,14 @@ namespace KinetikNotes.Core
         /// <summary>The notes folder exactly as typed: relative to the app folder, absolute, or with %VARIABLES%. Never the resolved path.</summary>
         public string Folder { get; set; } = Portable.DefaultNotesFolder;
         public bool Subfolders { get; set; } = true;
-        public string Theme { get; set; } = "Runner dark";   // Signal dark, Signal light, Runner dark, Runner light, Runner cyan
+        public string Theme { get; set; } = "Runner dark";   // Signal dark, Signal light, Runner dark, Runner light, Runner cyan, Runner cool
         public string DefaultColour { get; set; } = "white";
-        public const string DefaultShowHideKeys = "Ctrl+Alt+N", DefaultQuickNoteKeys = "Ctrl+Alt+Space", DefaultLibraryKeys = "Ctrl+Alt+L";
+        public const string DefaultShowHideKeys = "Ctrl+Alt+N", DefaultQuickNoteKeys = "Ctrl+Alt+Space", DefaultLibraryKeys = "Ctrl+Alt+L", DefaultNewNoteKeys = "Ctrl+Alt+M";
+        public bool NewNoteHotkey { get; set; } = true;      // on or off; the keys are in NewNoteKeys
         public bool ShowHideHotkey { get; set; } = true;     // on or off; the keys are in ShowHideKeys
         public bool QuickNoteHotkey { get; set; } = true;    // on or off; the keys are in QuickNoteKeys
         public bool LibraryHotkey { get; set; } = true;      // on or off; the keys are in LibraryKeys
+        public string NewNoteKeys { get; set; } = DefaultNewNoteKeys;
         public string ShowHideKeys { get; set; } = DefaultShowHideKeys;
         public string QuickNoteKeys { get; set; } = DefaultQuickNoteKeys;
         public string LibraryKeys { get; set; } = DefaultLibraryKeys;
@@ -200,7 +202,7 @@ namespace KinetikNotes.Core
         public bool Shadows { get; set; } = true;
         public string Template { get; set; } = "# New note\n\n- [ ] ";
 
-        public static readonly string[] ThemeNames = { "Runner dark", "Runner light", "Runner cyan", "Signal dark", "Signal light" };
+        public static readonly string[] ThemeNames = { "Runner dark", "Runner light", "Runner cyan", "Runner cool", "Signal dark", "Signal light" };
 
         public void Sanitize()
         {
@@ -211,6 +213,7 @@ namespace KinetikNotes.Core
             Template ??= "# New note\n\n- [ ] ";
             Folder = (Folder ?? "").Trim();
             if (Folder.Length == 0) Folder = Portable.DefaultNotesFolder;
+            NewNoteKeys = CleanKeys(NewNoteKeys, DefaultNewNoteKeys);
             ShowHideKeys = CleanKeys(ShowHideKeys, DefaultShowHideKeys);
             QuickNoteKeys = CleanKeys(QuickNoteKeys, DefaultQuickNoteKeys);
             LibraryKeys = CleanKeys(LibraryKeys, DefaultLibraryKeys);

@@ -37,7 +37,7 @@ namespace KinetikNotes
 
         public event Action? NotesChanged;
 
-        const int HotkeyShowHide = 1, HotkeyQuick = 2, HotkeyLibrary = 3;
+        const int HotkeyShowHide = 1, HotkeyQuick = 2, HotkeyLibrary = 3, HotkeyNew = 4;
 
         public NoteManager(AppSettings settings)
         {
@@ -634,6 +634,7 @@ namespace KinetikNotes
         {
             if (hotkeys == null) return;
             var failed = new List<string>();
+            RegisterOne(HotkeyNew, Settings.NewNoteHotkey, Settings.NewNoteKeys, failed);
             RegisterOne(HotkeyShowHide, Settings.ShowHideHotkey, Settings.ShowHideKeys, failed);
             RegisterOne(HotkeyQuick, Settings.QuickNoteHotkey, Settings.QuickNoteKeys, failed);
             RegisterOne(HotkeyLibrary, Settings.LibraryHotkey, Settings.LibraryKeys, failed);
@@ -654,6 +655,7 @@ namespace KinetikNotes
         public void SuspendHotkeys()
         {
             if (hotkeys == null) return;
+            hotkeys.Unregister(HotkeyNew);
             hotkeys.Unregister(HotkeyShowHide);
             hotkeys.Unregister(HotkeyQuick);
             hotkeys.Unregister(HotkeyLibrary);
@@ -663,7 +665,8 @@ namespace KinetikNotes
 
         void OnHotkey(int id)
         {
-            if (id == HotkeyShowHide) ToggleAll();
+            if (id == HotkeyNew) NewNote();
+            else if (id == HotkeyShowHide) ToggleAll();
             else if (id == HotkeyQuick) QuickNote();
             else if (id == HotkeyLibrary) ShowLibrary();
         }
@@ -671,7 +674,7 @@ namespace KinetikNotes
         ContextMenu BuildTrayMenu()
         {
             var m = new ContextMenu();
-            m.Items.Add(Menus.Item("New note", () => NewNote()));
+            m.Items.Add(Menus.Item("New note", () => NewNote(), Settings.NewNoteHotkey ? Settings.NewNoteKeys : ""));
             m.Items.Add(Menus.Item("Quick note", QuickNote, Settings.QuickNoteHotkey ? Settings.QuickNoteKeys : ""));
             m.Items.Add(Menus.Item("Notes library", () => ShowLibrary(), Settings.LibraryHotkey ? Settings.LibraryKeys : ""));
             m.Items.Add(new Separator());

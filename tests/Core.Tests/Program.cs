@@ -392,5 +392,26 @@ static class Program
         var back = Json.LoadOrNew<AppSettings>(path);
         back.Sanitize();
         Check(back.NoteName == "$T $Y" && back.ShowHideKeys == "Ctrl+Shift+F9" && back.QuickNoteKeys == "Win+Q" && back.LibraryKeys == "Alt+F2", "note name and keys round trip");
+
+        var n = new AppSettings();
+        Check(n.NewNoteHotkey && n.NewNoteKeys == "Ctrl+Alt+M" && AppSettings.DefaultNewNoteKeys == "Ctrl+Alt+M", "new note hotkey defaults");
+        n.NewNoteKeys = "garbage";
+        n.Sanitize();
+        Check(n.NewNoteKeys == AppSettings.DefaultNewNoteKeys, "bad new note keys reset");
+        n.NewNoteKeys = "alt+n";
+        n.Sanitize();
+        Check(n.NewNoteKeys == "Alt+N", "new note keys are canonicalised");
+        var npath = Path.Combine(root, "newkeys", "settings.json");
+        Json.Save(npath, new AppSettings { NewNoteHotkey = false, NewNoteKeys = "Alt+N" });
+        var nback = Json.LoadOrNew<AppSettings>(npath);
+        nback.Sanitize();
+        Check(!nback.NewNoteHotkey && nback.NewNoteKeys == "Alt+N", "new note hotkey round trip");
+        Check(AppSettings.ThemeNames.Contains("Runner cool"), "Runner cool is a theme name");
+        var cool = new AppSettings { Theme = "Runner cool" };
+        cool.Sanitize();
+        Check(cool.Theme == "Runner cool", "Runner cool survives Sanitize");
+        cool.Theme = "runner COOL";
+        cool.Sanitize();
+        Check(cool.Theme != "Runner dark", "Runner cool is matched ignoring case");
     }
 }
