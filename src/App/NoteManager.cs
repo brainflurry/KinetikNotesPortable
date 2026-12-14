@@ -226,7 +226,7 @@ namespace KinetikNotes
             if (Settings.DefaultColour != "white" && !text.StartsWith("---")) text = NoteDocument.SetMeta(text, "color", Settings.DefaultColour);
             var title = NoteDocument.Parse(text, "New note").Title;
             string path;
-            try { path = SafeFile.CreateNew(dir, title == "New note" ? "New note" : title, text); }
+            try { path = SafeFile.CreateNew(dir, NameTemplate.Expand(Settings.NoteName, DateTime.Now, title, Environment.MachineName, Environment.UserName), text); }
             catch (IOException ex) { Notify(ex.Message); return null; }
             var n = store.Load(path);
             if (n == null) return null;
@@ -634,12 +634,32 @@ namespace KinetikNotes
         {
             if (hotkeys == null) return;
             var failed = new List<string>();
-            uint ca = Native.MOD_CONTROL | Native.MOD_ALT;
-            if (Settings.ShowHideHotkey) { if (!hotkeys.Register(HotkeyShowHide, ca, 0x4E)) failed.Add("Ctrl+Alt+N"); } else hotkeys.Unregister(HotkeyShowHide);
-            if (Settings.QuickNoteHotkey) { if (!hotkeys.Register(HotkeyQuick, ca, 0x20)) failed.Add("Ctrl+Alt+Space"); } else hotkeys.Unregister(HotkeyQuick);
-            if (Settings.LibraryHotkey) { if (!hotkeys.Register(HotkeyLibrary, ca, 0x4C)) failed.Add("Ctrl+Alt+L"); } else hotkeys.Unregister(HotkeyLibrary);
+            RegisterOne(HotkeyShowHide, Settings.ShowHideHotkey, Settings.ShowHideKeys, failed);
+            RegisterOne(HotkeyQuick, Settings.QuickNoteHotkey, Settings.QuickNoteKeys, failed);
+            RegisterOne(HotkeyLibrary, Settings.LibraryHotkey, Settings.LibraryKeys, failed);
             if (tray != null) tray.Text = failed.Count == 0 ? App.Name + " " + App.Version : App.Name + ": " + string.Join(", ", failed) + " in use";
         }
+
+        void RegisterOne(int id, bool on, string keys, List<string> failed)
+        {
+            if (hotkeys == null) return;
+            if (on && HotkeySpec.TryParse(keys, out var spec) && spec != null)
+            {
+                if (!hotkeys.Register(id, spec.Modifiers, spec.VirtualKey)) failed.Add(spec.ToString());
+            }
+            else hotkeys.Unregister(id);
+        }
+
+        /// <summary>Lets the settings page capture a key combination that is currently a global hotkey.</summary>
+        public void SuspendHotkeys()
+        {
+            if (hotkeys == null) return;
+            hotkeys.Unregister(HotkeyShowHide);
+            hotkeys.Unregister(HotkeyQuick);
+            hotkeys.Unregister(HotkeyLibrary);
+        }
+
+        public void ResumeHotkeys() => RegisterHotkeys();
 
         void OnHotkey(int id)
         {
@@ -652,10 +672,10 @@ namespace KinetikNotes
         {
             var m = new ContextMenu();
             m.Items.Add(Menus.Item("New note", () => NewNote()));
-            m.Items.Add(Menus.Item("Quick note", QuickNote, Settings.QuickNoteHotkey ? "Ctrl+Alt+Space" : ""));
-            m.Items.Add(Menus.Item("Notes library", () => ShowLibrary(), Settings.LibraryHotkey ? "Ctrl+Alt+L" : ""));
+            m.Items.Add(Menus.Item("Quick note", QuickNote, Settings.QuickNoteHotkey ? Settings.QuickNoteKeys : ""));
+            m.Items.Add(Menus.Item("Notes library", () => ShowLibrary(), Settings.LibraryHotkey ? Settings.LibraryKeys : ""));
             m.Items.Add(new Separator());
-            m.Items.Add(Menus.Item(allHidden ? "Show notes" : "Hide notes", ToggleAll, Settings.ShowHideHotkey ? "Ctrl+Alt+N" : ""));
+            m.Items.Add(Menus.Item(allHidden ? "Show notes" : "Hide notes", ToggleAll, Settings.ShowHideHotkey ? Settings.ShowHideKeys : ""));
             m.Items.Add(Menus.Item("Show every note", ShowEveryNote));
             m.Items.Add(Menus.Item("Open notes folder", () => Shell(store.Root)));
             m.Items.Add(new Separator());

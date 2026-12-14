@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using KinetikNotes.Core;
 
@@ -95,13 +96,39 @@ namespace KinetikNotes
             panel.Children.Add(Row(Ui.Button("Show every note on the desktop", mgr.ShowEveryNote)));
 
             // Keys
-            Section(panel, "04", "Keys", "Hotkeys work from any app.");
-            panel.Children.Add(Row(Ui.Check("Ctrl+Alt+N shows or hides the notes", s.ShowHideHotkey, v => { s.ShowHideHotkey = v; Apply(); })));
-            panel.Children.Add(Row(Ui.Check("Ctrl+Alt+Space opens a quick note", s.QuickNoteHotkey, v => { s.QuickNoteHotkey = v; Apply(); })));
-            panel.Children.Add(Row(Ui.Check("Ctrl+Alt+L opens this library", s.LibraryHotkey, v => { s.LibraryHotkey = v; Apply(); })));
+            Section(panel, "04", "Keys", "Hotkeys work from any app. Click a box and press the keys you want; untick to turn one off.");
+            panel.Children.Add(KeyRow(mgr, "Show or hide the notes", s.ShowHideHotkey, v => { s.ShowHideHotkey = v; Apply(); }, s.ShowHideKeys, AppSettings.DefaultShowHideKeys, v => { s.ShowHideKeys = v; Apply(); }));
+            panel.Children.Add(KeyRow(mgr, "Open a quick note", s.QuickNoteHotkey, v => { s.QuickNoteHotkey = v; Apply(); }, s.QuickNoteKeys, AppSettings.DefaultQuickNoteKeys, v => { s.QuickNoteKeys = v; Apply(); }));
+            panel.Children.Add(KeyRow(mgr, "Open this library", s.LibraryHotkey, v => { s.LibraryHotkey = v; Apply(); }, s.LibraryKeys, AppSettings.DefaultLibraryKeys, v => { s.LibraryKeys = v; Apply(); }));
 
             // Template
-            Section(panel, "05", "New note template", "What a new note starts with. Notes in a “Templates” folder are never shown.");
+            Section(panel, "05", "New notes", "What a new note starts with. Notes in a “Templates” folder are never shown.");
+            var code = (FontFamily)Application.Current.FindResource("CodeFont");
+            var nameLabel = Ui.Mono("File name for new notes");
+            nameLabel.Margin = new Thickness(0, 0, 0, 4);
+            panel.Children.Add(nameLabel);
+            var nameBox = Ui.Text(s.NoteName);
+            nameBox.FontFamily = code;
+            System.Windows.Automation.AutomationProperties.SetName(nameBox, "File name for new notes");
+            var nameExample = new TextBlock { Style = Ui.S("Mono"), Foreground = Ui.R("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+            void ShowExample() => nameExample.Text = "Example: " + NameTemplate.Expand(nameBox.Text, DateTime.Now, "New note", Environment.MachineName, Environment.UserName) + ".md";
+            void CommitName()
+            {
+                var text = nameBox.Text.Trim();
+                if (text.Length == 0) text = NameTemplate.Default;
+                nameBox.Text = text;
+                if (text != s.NoteName) { s.NoteName = text; Apply(); }
+            }
+            nameBox.TextChanged += (o, e) => ShowExample();
+            nameBox.LostKeyboardFocus += (o, e) => CommitName();
+            nameBox.KeyDown += (o, e) => { if (e.Key == Key.Enter) { CommitName(); e.Handled = true; } };
+            panel.Children.Add(nameBox);
+            ShowExample();
+            panel.Children.Add(nameExample);
+            panel.Children.Add(new TextBlock { Text = "$Y year · $M month · $D day · $H hour · $N minute · $S second · $T the note's title · %COMPUTERNAME% · %USERNAME% · any %VARIABLE%", Style = Ui.S("Mono"), Foreground = Ui.R("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
+            var startLabel = Ui.Mono("What a new note starts with");
+            startLabel.Margin = new Thickness(0, 14, 0, 4);
+            panel.Children.Add(startLabel);
             var template = Ui.Text(s.Template, multiline: true);
             template.Height = 110;
             template.FontFamily = (FontFamily)Application.Current.FindResource("CodeFont");
@@ -117,6 +144,51 @@ namespace KinetikNotes
             var data = Ui.Button("Data folder", () => NoteManager.Shell(App.DataFolder)); data.Margin = new Thickness(0, 0, 8, 8);
             links.Children.Add(gh); links.Children.Add(data);
             panel.Children.Add(links);
+        }
+
+        static UIElement KeyRow(NoteManager mgr, string label, bool on, Action<bool> setOn, string keys, string defaultKeys, Action<string> setKeys)
+        {
+            var stored = keys;
+            var box = Ui.Text(keys);
+            box.Width = 180;
+            box.FontFamily = (FontFamily)Application.Current.FindResource("CodeFont");
+            box.IsReadOnly = true;
+            box.IsReadOnlyCaretVisible = false;
+            box.TextAlignment = TextAlignment.Center;
+            box.VerticalAlignment = VerticalAlignment.Center;
+            InputMethod.SetIsInputMethodEnabled(box, false);
+            System.Windows.Automation.AutomationProperties.SetName(box, label + " keys");
+            box.ToolTip = "Click, then press the keys you want. Backspace or Delete puts the default back. Esc cancels.";
+            box.GotKeyboardFocus += (o, e) => mgr.SuspendHotkeys();
+            box.LostKeyboardFocus += (o, e) => { mgr.ResumeHotkeys(); box.Text = stored; };
+            box.PreviewKeyDown += (o, e) =>
+            {
+                e.Handled = true;
+                var key = e.Key == Key.System ? e.SystemKey : e.Key;
+                var mods = Keyboard.Modifiers;
+                bool ctrl = (mods & ModifierKeys.Control) != 0, alt = (mods & ModifierKeys.Alt) != 0, shift = (mods & ModifierKeys.Shift) != 0, win = (mods & ModifierKeys.Windows) != 0;
+                bool none = !ctrl && !alt && !shift && !win;
+                if (key == Key.Tab && none) { e.Handled = false; return; }
+                if (key == Key.LeftCtrl || key == Key.RightCtrl || key == Key.LeftAlt || key == Key.RightAlt || key == Key.LeftShift || key == Key.RightShift || key == Key.LWin || key == Key.RWin || key == Key.ImeProcessed || key == Key.DeadCharProcessed) return;
+                if (none && key == Key.Escape) { box.Text = stored; return; }
+                string chosen;
+                if (none && (key == Key.Back || key == Key.Delete)) chosen = defaultKeys;
+                else
+                {
+                    uint vk = (uint)KeyInterop.VirtualKeyFromKey(key);
+                    if (!HotkeySpec.TryCreate(vk, ctrl, alt, shift, win, out var spec) || spec == null) return;
+                    chosen = spec.ToString();
+                }
+                stored = chosen;
+                box.Text = chosen;
+                setKeys(chosen);
+                mgr.SuspendHotkeys();
+            };
+            var dock = new DockPanel();
+            DockPanel.SetDock(box, Dock.Right);
+            dock.Children.Add(box);
+            dock.Children.Add(Ui.Check(label, on, setOn));
+            return Row(dock);
         }
 
         static void Section(StackPanel panel, string number, string title, string sub)

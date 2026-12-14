@@ -32,6 +32,8 @@ static class Program
             SnapMaths();
             Settings(root);
             PortablePaths(root);
+            NameTemplates();
+            Hotkeys(root);
         }
         finally { try { Directory.Delete(root, true); } catch (IOException) { } }
         Console.WriteLine($"{passed} passed, {failed} failed");
@@ -322,5 +324,73 @@ static class Program
         var blank = new AppSettings { Folder = "   " };
         blank.Sanitize();
         Check(blank.Folder == "Notes", "blank folder becomes Notes");
+    }
+
+    static void NameTemplates()
+    {
+        var now = new DateTime(2026, 12, 14, 14, 9, 25);
+        Check(NameTemplate.Expand(NameTemplate.Default, now, "Anything", "IT-18688-DIR", "paul") == "2026-12-14_140925_IT-18688-DIR", "default name pattern");
+        Check(NameTemplate.Expand("$Y-$M-$D_$H$N$S", new DateTime(2026, 1, 2, 3, 4, 5), null, "pc", "u") == "2026-01-02_030405", "date and time are zero padded");
+        Check(NameTemplate.Expand("$T", now, "  My title ", "pc", "u") == "My title", "$T gives the trimmed title");
+        Check(NameTemplate.Expand(null, now, "Title", "pc", "u") == "Title" && NameTemplate.Expand("   ", now, "Title", "pc", "u") == "Title", "blank template gives the title");
+        Check(NameTemplate.Expand("", now, "", "pc", "u") == "New note" && NameTemplate.Expand(null, now, null, "pc", "u") == "New note", "blank template and title gives New note");
+        Check(NameTemplate.Expand("%USERNAME%-x", now, "t", "pc", "paul") == "paul-x", "%USERNAME%");
+        Check(NameTemplate.Expand("%computername%", now, "t", "PC-1", "u") == "PC-1", "variable names ignore case");
+        Environment.SetEnvironmentVariable("KN_TEST_NO_SUCH_VAR", null);
+        Check(NameTemplate.Expand("a%KN_TEST_NO_SUCH_VAR%b", now, "t", "pc", "u") == "ab", "unknown variable is removed");
+        Environment.SetEnvironmentVariable("KN_TEST_NAME_VAR", "custom");
+        Check(NameTemplate.Expand("a-%KN_TEST_NAME_VAR%-b", now, "t", "pc", "u") == "a-custom-b", "defined variable is used");
+        Environment.SetEnvironmentVariable("KN_TEST_NAME_VAR", null);
+        Check(NameTemplate.Expand("a$$b", now, "t", "pc", "u") == "a$b", "$$ is a dollar sign");
+        Check(NameTemplate.Expand("$T-$M", now, "cost $Y %USERNAME%", "pc", "paul") == "cost $Y %USERNAME%-12", "substituted text is not expanded again");
+        Check(NameTemplate.Expand("$T", now, "a/b:c?", "pc", "u") == "abc", "invalid file name characters are stripped");
+        Check(NameTemplate.Expand("100% $T $", now, "x", "pc", "u") == "100% x $", "a lone % and a trailing $ survive");
+        Check(NameTemplate.Expand("$Q$T", now, "x", "pc", "u") == "$Qx", "$ before another letter is kept");
+        Check(NameTemplate.Expand("$T", now, new string('a', 120), "pc", "u").Length == 80, "long names are capped at 80");
+    }
+
+    static void Hotkeys(string root)
+    {
+        HotkeySpec? h;
+        Check(HotkeySpec.TryParse("Ctrl+Alt+N", out h) && h != null && h.Modifiers == (HotkeySpec.ModControl | HotkeySpec.ModAlt) && h.Modifiers == 3 && h.VirtualKey == 0x4E && h.ToString() == "Ctrl+Alt+N", "parse Ctrl+Alt+N");
+        Check(HotkeySpec.TryParse(" alt + ctrl+n ", out h) && h != null && h.ToString() == "Ctrl+Alt+N", "parse is tolerant and canonicalises");
+        Check(HotkeySpec.TryParse("Ctrl+Alt+Space", out h) && h != null && h.VirtualKey == 0x20 && h.KeyName == "Space", "Space key");
+        Check(HotkeySpec.TryParse("F7", out h) && h != null && h.Modifiers == 0 && h.VirtualKey == 0x76, "function key alone");
+        Check(HotkeySpec.TryParse("Shift+F7", out h) && h != null && h.Modifiers == HotkeySpec.ModShift && h.Shift && !h.Ctrl, "Shift with a function key");
+        foreach (var bad in new string?[] { "Shift+A", "A", "", "   ", null, "Ctrl+", "Ctrl+Alt", "Ctrl+Nope", "N+Ctrl", "Ctrl+Esc", "Ctrl+A+B" })
+            Check(!HotkeySpec.TryParse(bad, out h) && h == null, "rejects " + (bad ?? "null"));
+        Check(HotkeySpec.TryParse("Win+Shift+S", out h) && h != null && h.ToString() == "Shift+Win+S" && h.Modifiers == 12, "modifier order and value");
+        Check(HotkeySpec.TryParse("Control+Ctl+Windows+A", out h) && h != null && h.ToString() == "Ctrl+Win+A", "modifier aliases and duplicates");
+        Check(HotkeySpec.TryParse("ctrl+pgup", out h) && h != null && h.ToString() == "Ctrl+PageUp" && h.VirtualKey == 0x21, "PgUp alias");
+        Check(HotkeySpec.TryParse("ctrl+pgdn", out h) && h != null && h.ToString() == "Ctrl+PageDown", "PgDn alias");
+        Check(HotkeySpec.TryParse("Ctrl+Del", out h) && h != null && h.ToString() == "Ctrl+Delete", "Del alias");
+        Check(HotkeySpec.TryParse("Ctrl+Ins", out h) && h != null && h.ToString() == "Ctrl+Insert", "Ins alias");
+        Check(HotkeySpec.TryParse("Alt+Return", out h) && h != null && h.ToString() == "Alt+Enter" && h.VirtualKey == 0x0D, "Return alias");
+        Check(HotkeySpec.TryParse("Alt+Spacebar", out h) && h != null && h.ToString() == "Alt+Space", "Spacebar alias");
+        Check(HotkeySpec.TryCreate(0x4C, true, true, false, false, out h) && h != null && h.ToString() == "Ctrl+Alt+L", "TryCreate");
+        Check(!HotkeySpec.TryCreate(0x10, true, true, false, false, out h) && h == null, "Shift itself is not a key");
+        Check(!HotkeySpec.TryCreate(0x1B, true, true, false, false, out h) && h == null, "Esc is not supported");
+        Check(!HotkeySpec.TryCreate(0x4C, false, false, true, false, out h) && h == null, "TryCreate needs Ctrl, Alt or Win");
+        foreach (var text in new[] { "Ctrl+Alt+N", "F24", "Ctrl+Num5", "Alt+Left", "Ctrl+Shift+Win+Alt+Z", "Ctrl+0", "Shift+F1", "Win+PrintScreen", "Ctrl+Backspace" })
+        {
+            HotkeySpec? a, b;
+            bool ok = HotkeySpec.TryParse(text, out a) && a != null && HotkeySpec.TryParse(a.ToString(), out b) && b != null && a.Equals(b) && b.ToString() == a.ToString();
+            Check(ok, "round trip " + text);
+        }
+
+        var s = new AppSettings();
+        Check(s.ShowHideKeys == "Ctrl+Alt+N" && s.QuickNoteKeys == "Ctrl+Alt+Space" && s.LibraryKeys == "Ctrl+Alt+L" && s.NoteName == NameTemplate.Default, "settings defaults for keys and note name");
+        s.ShowHideKeys = "garbage"; s.NoteName = "  ";
+        s.Sanitize();
+        Check(s.ShowHideKeys == AppSettings.DefaultShowHideKeys && s.NoteName == NameTemplate.Default, "bad keys and blank note name reset");
+        s.ShowHideKeys = " alt+ctrl+f8 ";
+        s.Sanitize();
+        Check(s.ShowHideKeys == "Ctrl+Alt+F8", "keys are stored in canonical form");
+
+        var path = Path.Combine(root, "keys", "settings.json");
+        Json.Save(path, new AppSettings { NoteName = "$T $Y", ShowHideKeys = "Ctrl+Shift+F9", QuickNoteKeys = "Win+Q", LibraryKeys = "Alt+F2" });
+        var back = Json.LoadOrNew<AppSettings>(path);
+        back.Sanitize();
+        Check(back.NoteName == "$T $Y" && back.ShowHideKeys == "Ctrl+Shift+F9" && back.QuickNoteKeys == "Win+Q" && back.LibraryKeys == "Alt+F2", "note name and keys round trip");
     }
 }

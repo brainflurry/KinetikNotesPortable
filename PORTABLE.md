@@ -16,6 +16,8 @@ is the unmodified 3.0.0 source; every later commit is a change.
 | Layout file | One per notes folder, named from its absolute path | One per configured folder **per computer**, named from the folder as typed |
 | Notes folder can't be reached | Folder picker; the pick overwrites the setting | Stops and asks: Retry, Choose another folder, Quit |
 | Exe and names | `KinetikNotes.exe` | `KinetikNotesPortable.exe`; runs side by side with the original |
+| New note file names | The note's title | A pattern set in Settings. Default: date, time and computer name |
+| Hotkeys | Fixed: Ctrl+Alt+N, Ctrl+Alt+Space, Ctrl+Alt+L | Configurable in Settings |
 
 ## The app folder
 
@@ -56,6 +58,43 @@ N° number are kept in one layout file for each computer. Two computers running
 the same synced copy never write the same layout file. Moving the app folder
 on one computer keeps every position. The first run on a different computer
 starts with notes at their default positions.
+
+## Names of new notes
+
+New notes are named from a pattern set in Settings under New notes. It is
+stored as `NoteName` in `Data\settings.json`. The default is
+`$Y-$M-$D_$H$N$S_%COMPUTERNAME%`, which gives names like
+`2026-12-14_140925_IT-18688-DIR.md`.
+
+| Token | Becomes |
+|---|---|
+| `$Y` | Year, 4 digits |
+| `$M` | Month |
+| `$D` | Day |
+| `$H` | Hour, 00-23 |
+| `$N` | Minute |
+| `$S` | Second |
+| `$T` | The note's title |
+| `%COMPUTERNAME%`, `%USERNAME%` | Any other `%VARIABLE%` from the environment. An unknown one is left out |
+
+`$T` on its own gives the original behaviour: the file is named after the
+note's title. If the name is already taken, ` 2`, ` 3` and so on is added.
+Existing notes are never renamed.
+
+## Hotkeys
+
+The three global hotkeys are set in Settings under Keys, and stored in
+`Data\settings.json` as `ShowHideKeys`, `QuickNoteKeys` and `LibraryKeys`.
+
+- Show or hide the notes: Ctrl+Alt+N
+- Quick note: Ctrl+Alt+Space
+- Library: Ctrl+Alt+L
+
+Click a key box and press the combination. Backspace or Delete puts the
+default back, and Esc cancels. Untick the box to turn that hotkey off. A
+combination needs Ctrl, Alt or Win, except the function keys F1-F24, which
+can be used alone. If another program already uses a combination, the tray
+icon's tooltip says so.
 
 ## Starting with Windows
 

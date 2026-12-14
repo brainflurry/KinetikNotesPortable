@@ -183,9 +183,15 @@ namespace KinetikNotes.Core
         public bool Subfolders { get; set; } = true;
         public string Theme { get; set; } = "Runner dark";   // Signal dark, Signal light, Runner dark, Runner light, Runner cyan
         public string DefaultColour { get; set; } = "white";
-        public bool ShowHideHotkey { get; set; } = true;     // Ctrl+Alt+N
-        public bool QuickNoteHotkey { get; set; } = true;    // Ctrl+Alt+Space
-        public bool LibraryHotkey { get; set; } = true;      // Ctrl+Alt+L
+        public const string DefaultShowHideKeys = "Ctrl+Alt+N", DefaultQuickNoteKeys = "Ctrl+Alt+Space", DefaultLibraryKeys = "Ctrl+Alt+L";
+        public bool ShowHideHotkey { get; set; } = true;     // on or off; the keys are in ShowHideKeys
+        public bool QuickNoteHotkey { get; set; } = true;    // on or off; the keys are in QuickNoteKeys
+        public bool LibraryHotkey { get; set; } = true;      // on or off; the keys are in LibraryKeys
+        public string ShowHideKeys { get; set; } = DefaultShowHideKeys;
+        public string QuickNoteKeys { get; set; } = DefaultQuickNoteKeys;
+        public string LibraryKeys { get; set; } = DefaultLibraryKeys;
+        /// <summary>File name pattern for new notes, e.g. $Y-$M-$D_$H$N$S_%COMPUTERNAME% ($T is the note's title).</summary>
+        public string NoteName { get; set; } = NameTemplate.Default;
         public bool Snap { get; set; } = true;
         public int SnapDistance { get; set; } = 14;
         public int SnapGap { get; set; } = 0;
@@ -205,7 +211,14 @@ namespace KinetikNotes.Core
             Template ??= "# New note\n\n- [ ] ";
             Folder = (Folder ?? "").Trim();
             if (Folder.Length == 0) Folder = Portable.DefaultNotesFolder;
+            ShowHideKeys = CleanKeys(ShowHideKeys, DefaultShowHideKeys);
+            QuickNoteKeys = CleanKeys(QuickNoteKeys, DefaultQuickNoteKeys);
+            LibraryKeys = CleanKeys(LibraryKeys, DefaultLibraryKeys);
+            NoteName = (NoteName ?? "").Trim();
+            if (NoteName.Length == 0) NoteName = NameTemplate.Default;
         }
+
+        static string CleanKeys(string? keys, string fallback) => HotkeySpec.TryParse(keys, out var spec) && spec != null ? spec.ToString() : fallback;
     }
 
     public static class Json

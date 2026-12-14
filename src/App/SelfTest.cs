@@ -32,7 +32,7 @@ namespace KinetikNotes
             File.WriteAllText(Path.Combine(notes, "Must have.md"), "---\ncolor: orange\nbg: orange\nfont: Georgia\ntags: [kinetik, dev]\n---\n# Must have\n\n- Snap to edges + notes\n- **Markdown** + checklists\n- Paste `screenshots`\n- Tray + hotkeys\n");
             File.WriteAllText(Path.Combine(notes, "Teaching", "DVC262 feedback.md"), "---\ncolor: teal\nfont: Cascadia Mono\nattach: \"title:*Kinetik Notes*\"\nremind: " + NoteDocument.FormatDateTime(DateTime.Now.AddDays(2)) + "\n---\n# DVC262 wireframe feedback\n\n> Group B, common issues\n\n1. Nav labels don't match page titles\n2. Touch targets under 44 px\n3. No empty state for search\n\nSee [the brief](https://example.com) #jmc #feedback\n");
             File.WriteAllText(Path.Combine(notes, "Ideas.md"), "---\ncolor: indigo\nfont: Segoe Print\nontop: true\n---\n# 📋 Assessment due dates this term\n\n- Git sync\n- Local MCP server\n- Browser clipper\n\n```\ncode block\n```\n\n---\n\nPlain paragraph with *italic* and ~~struck~~ text.\n");
-            var settings = new AppSettings { Folder = notes, Subfolders = true, ShowHideHotkey = false, QuickNoteHotkey = true, LibraryHotkey = false };
+            var settings = new AppSettings { Folder = notes, Subfolders = true, ShowHideHotkey = false, QuickNoteHotkey = true, LibraryHotkey = false, NoteName = "$T" };
             Json.Save(Path.Combine(root, "data", "settings.json"), settings);
             File.WriteAllText(LogPath, "self-test " + App.Version + " " + DateTime.Now.ToString("s") + "\n");
         }
@@ -163,6 +163,13 @@ namespace KinetikNotes
                     Shot(lib, "theme-" + slug + "-library.png", "Bg");
                 }
                 Check(Themes.Current.Name == "Signal light", "themes applied in turn");
+                // New notes are named from the pattern in the settings.
+                mgr.Settings.NoteName = NameTemplate.Default;
+                var named = mgr.NewNote(edit: false, show: false);
+                Check(named != null && System.Text.RegularExpressions.Regex.IsMatch(named, "^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}_" + System.Text.RegularExpressions.Regex.Escape(Environment.MachineName) + "\\.md$", System.Text.RegularExpressions.RegexOptions.IgnoreCase), "new note named from the pattern (" + named + ")");
+                mgr.Settings.NoteName = "$T";
+                var titled = mgr.NewNote("# Named by title\n\nBody\n", edit: false, show: false);
+                Check(titled == "Named by title.md", "$T names the note after its title (" + titled + ")");
                 Log("PASS");
                 Application.Current.Shutdown(0);
             }

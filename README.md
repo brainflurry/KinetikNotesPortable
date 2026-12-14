@@ -2,7 +2,7 @@
 
 > **This is a modified version of [Kinetik Notes](https://github.com/WastedDesigner/KinetikNotes) 3.0.0** by Akila Sella Hennedige, changed in December 2026 so that the app keeps all of its own state in the folder it runs from. It is not the original and is not published by its author. What changed, and why, is in [PORTABLE.md](PORTABLE.md). Everything below the line is the original README, corrected only where the portable build behaves differently.
 
-**In short:** put `KinetikNotesPortable.exe` in a folder of its own and run it. It makes a `Data` folder (settings, one layout file per computer, error log) and a `Notes` folder beside itself, and writes nowhere else: nothing in `%APPDATA%`, nothing in Documents, nothing in the registry. Move, rename or sync the folder and it carries on.
+**In short:** put `KinetikNotesPortable.exe` in a folder of its own and run it. It makes a `Data` folder (settings, one layout file per computer, error log) and a `Notes` folder beside itself, and writes nowhere else: nothing in `%APPDATA%`, nothing in Documents, nothing in the registry. Move, rename or sync the folder and it carries on. New notes are named from a pattern (date, time and computer name by default), and the three hotkeys can be changed in Settings; see [PORTABLE.md](PORTABLE.md).
 
 ---
 
