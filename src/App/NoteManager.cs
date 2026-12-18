@@ -209,9 +209,14 @@ namespace KinetikNotes
             var n = Get(key) ?? throw new IOException("The note no longer exists.");
             var rev = SafeFile.Update(n.Path, revision, t => NoteDocument.WithBody(t, body));
             var fresh = store.Load(n.Path);
-            if (fresh != null) { if (fresh.Revision == rev) notes[key] = fresh; NotesChanged?.Invoke(); }
+            if (fresh != null && fresh.Revision == rev) notes[key] = fresh;
+            else if (SafeFile.TryGetOwn(n.Path, rev, out var ownText)) { fresh = store.FromText(n.Path, ownText, rev); notes[key] = fresh; }
+            if (fresh != null) NotesChanged?.Invoke();
             return rev;
         }
+
+        /// <summary>Reads the note from disk without replacing anything in memory.</summary>
+        public NoteFile? Peek(string key) => store.Load(store.PathOf(key));
 
         /// <summary>Keeps the text from an edit that clashed with another editor as its own note, so nothing is lost.</summary>
         public void SaveConflictCopy(string key, string body)
@@ -232,6 +237,8 @@ namespace KinetikNotes
             try { path = SafeFile.CreateNew(dir, NameTemplate.Expand(Settings.NoteName, DateTime.Now, title, Environment.MachineName, Environment.UserName), text); }
             catch (IOException ex) { Notify(ex.Message); return null; }
             var n = store.Load(path);
+            if (SafeFile.TryGetLastOwn(path, out var ownRevision, out var ownText) && (n == null || (n.Text.Length == 0 && ownText.Length > 0)))
+                n = store.FromText(path, ownText, ownRevision);
             if (n == null) return null;
             notes[n.Key] = n;
             var place = Layout.For(n.Key, show);

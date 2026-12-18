@@ -28,6 +28,8 @@ namespace KinetikNotes
         TextEditor? editor;
         bool editing, dirty, closingForGood, changedElsewhere;
         string editRevision = "";
+        string suspectRevision = "";
+        DispatcherTimer? suspectTimer;
         readonly DispatcherTimer autosave;
 
         // dragging
@@ -83,13 +85,40 @@ namespace KinetikNotes
             {
                 if (n.Revision != editRevision && !same && !SafeFile.WroteRecently(n.Path, n.Revision))
                 {
-                    changedElsewhere = true;
-                    ShowBanner("This note just changed in another app. When you finish, your version is kept as a separate note.");
+                    // one sighting is never believed (a synced drive can serve wrong bytes for a moment): look again shortly
+                    suspectRevision = n.Revision;
+                    if (suspectTimer == null)
+                    {
+                        suspectTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
+                        suspectTimer.Tick += (s, e) => CheckSuspect();
+                    }
+                    suspectTimer.Stop();
+                    suspectTimer.Start();
                 }
                 RefreshChrome();
                 return;
             }
             if (!same) Render(); else RefreshChrome();
+        }
+
+        void CheckSuspect()
+        {
+            suspectTimer?.Stop();
+            if (!editing || suspectRevision.Length == 0) return;
+            var suspect = suspectRevision;
+            suspectRevision = "";
+            var fresh = mgr.Peek(NoteKey);
+            if (fresh != null && fresh.Revision == suspect && fresh.Revision != editRevision && !SafeFile.WroteRecently(fresh.Path, fresh.Revision))
+            {
+                changedElsewhere = true;
+                ShowBanner("This note just changed in another app. When you finish, your version is kept as a separate note.");
+            }
+        }
+
+        void StopSuspect()
+        {
+            suspectTimer?.Stop();
+            suspectRevision = "";
         }
 
         void Render()
@@ -264,6 +293,7 @@ namespace KinetikNotes
         {
             if (!editing) return;
             autosave.Stop();
+            StopSuspect();
             Save();
             editing = false;
             changedElsewhere = false;
@@ -281,18 +311,11 @@ namespace KinetikNotes
         {
             if (!editing || !dirty || editor == null) return;
             var body = editor.Text;
-            if (changedElsewhere)
-            {
-                mgr.SaveConflictCopy(NoteKey, body);
-                editRevision = note.Revision; changedElsewhere = false; dirty = false;
-                editor.Text = note.Doc.Body; dirty = false;
-                ShowBanner(null);
-                return;
-            }
             try
             {
                 editRevision = mgr.SaveBody(NoteKey, editRevision, body);
                 dirty = false;
+                if (changedElsewhere) { changedElsewhere = false; ShowBanner(null); }
             }
             catch (NoteConflictException)
             {
@@ -300,6 +323,8 @@ namespace KinetikNotes
                 dirty = false;
                 mgr.Reload(NoteKey);
                 editRevision = note.Revision;
+                changedElsewhere = false;
+                ShowBanner(null);
             }
             catch (IOException ex) { ShowBanner("Couldn't save: " + ex.Message); }
             catch (UnauthorizedAccessException ex) { ShowBanner("Couldn't save: " + ex.Message); }
@@ -622,6 +647,7 @@ namespace KinetikNotes
             FlushEdits();
             closingForGood = true;
             autosave.Stop();
+            StopSuspect();
             Close();
         }
     }

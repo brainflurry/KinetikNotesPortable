@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using KinetikNotes.Core;
@@ -27,6 +28,7 @@ static class Program
             Edits();
             Files(root);
             OwnWrites(root);
+            FlakyReads(root);
             Store(root);
             ReminderMaths();
             Attaching();
@@ -158,6 +160,90 @@ static class Program
             lock (lines) Check(lines.Any(l => l.Contains("foreign")), "foreign diagnostic raised");
         }
         finally { SafeFile.Diagnostic -= h; }
+    }
+
+    // A cloud drive can serve wrong bytes for a moment after a write: simulate it by swapping the reader.
+    static readonly object flakyLock = new object();
+    static string? flakyPath;
+    static byte[]? flakyBytes;
+    static int flakyCount;
+    static DateTime flakyUntil = DateTime.MinValue;
+
+    static void Flaky(string path, byte[]? bytes, int reads, int milliseconds = 0)
+    {
+        lock (flakyLock)
+        {
+            flakyPath = Path.GetFullPath(path); flakyBytes = bytes; flakyCount = reads;
+            flakyUntil = milliseconds > 0 ? DateTime.UtcNow.AddMilliseconds(milliseconds) : DateTime.MinValue;
+        }
+    }
+
+    static void FlakyReads(string root)
+    {
+        var real = TextFile.ReadAllBytesHook;
+        var lines = new System.Collections.Generic.List<string>();
+        Action<string> h = l => { lock (lines) lines.Add(l); };
+        SafeFile.Diagnostic += h;
+        TextFile.ReadAllBytesHook = p =>
+        {
+            lock (flakyLock)
+            {
+                if (flakyBytes != null && string.Equals(Path.GetFullPath(p), flakyPath, StringComparison.Ordinal))
+                {
+                    if (DateTime.UtcNow < flakyUntil) return flakyBytes;
+                    if (flakyCount > 0) { flakyCount--; return flakyBytes; }
+                }
+            }
+            return real(p);
+        };
+        try
+        {
+            var path = SafeFile.CreateNew(root, "Flaky note", "base\n");
+            var r0 = TextFile.Hash(File.ReadAllBytes(path));
+
+            // empty read right after create
+            Flaky(path, new byte[0], 3);
+            string r1 = "";
+            try { r1 = SafeFile.Update(path, r0, t => t + "x"); Check(true, "empty reads after create do not throw"); }
+            catch (NoteConflictException) { Check(false, "empty reads after create do not throw"); }
+            Flaky(path, null, 0);
+            Check(File.ReadAllText(path) == "base\nx", "edit applied after empty reads");
+            Check(r1 == TextFile.Hash(File.ReadAllBytes(path)), "revision after empty reads is the file's hash");
+            var v1 = File.ReadAllBytes(path);
+
+            // one foreign-looking (truncated) read, then normal
+            Flaky(path, v1.Take(v1.Length / 2).ToArray(), 1);
+            string r2 = "";
+            try { r2 = SafeFile.Update(path, r1, t => t + "y"); Check(true, "one truncated read does not throw"); }
+            catch (NoteConflictException) { Check(false, "one truncated read does not throw"); }
+            Flaky(path, null, 0);
+            Check(File.ReadAllText(path) == "base\nxy", "nothing lost after a truncated read");
+
+            // own memory beats a stale disk
+            var atR2 = File.ReadAllText(path);
+            Flaky(path, v1, 0, 3000);
+            try { SafeFile.Update(path, r2, t => t + "z"); Check(true, "stale disk does not throw"); }
+            catch (NoteConflictException) { Check(false, "stale disk does not throw"); }
+            Flaky(path, null, 0);
+            Check(File.ReadAllText(path) == atR2 + "z", "own last write is the base when the disk is stale");
+            var r3 = TextFile.Hash(File.ReadAllBytes(path));
+
+            // a real, stable foreign edit still conflicts
+            File.WriteAllText(path, "written by another program");
+            var clock = Stopwatch.StartNew();
+            Throws<NoteConflictException>(() => SafeFile.Update(path, r3, t => t + "!"), "stable foreign edit conflicts");
+            clock.Stop();
+            Check(File.ReadAllText(path) == "written by another program", "stable foreign text left untouched");
+            Check(clock.ElapsedMilliseconds >= 700 && clock.ElapsedMilliseconds < 4000, "foreign edit is confirmed after a short settle (" + clock.ElapsedMilliseconds + " ms)");
+
+            lock (lines) Check(lines.Count > 0 && lines.Any(l => l.Contains("reads=")), "diagnostics report the number of reads");
+        }
+        finally
+        {
+            TextFile.ReadAllBytesHook = real;
+            SafeFile.Diagnostic -= h;
+            lock (flakyLock) { flakyPath = null; flakyBytes = null; flakyCount = 0; flakyUntil = DateTime.MinValue; }
+        }
     }
 
     static void Store(string root)

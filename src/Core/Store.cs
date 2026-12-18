@@ -83,16 +83,35 @@ namespace KinetikNotes.Core
             try
             {
                 var tf = TextFile.Read(path);
-                var key = KeyOf(path);
-                var folder = key.Contains('/') ? key.Substring(0, key.LastIndexOf('/')) : "";
-                return new NoteFile
+                var revision = tf.Revision;
+                var text = tf.Text;
+                // A synced drive can serve empty, truncated or older bytes just after a write. Right after this
+                // app's own write, believe what it wrote rather than a read that disagrees.
+                if (SafeFile.TryGetLastOwn(path, out var ownRevision, out var ownText) && ownRevision != revision
+                    && (!SafeFile.WroteRecently(path, revision) || (revision == TextFile.EmptyHash && ownText.Length > 0))
+                    && (DateTime.UtcNow - File.GetLastWriteTimeUtc(path)).TotalSeconds < 5)
                 {
-                    Path = path, Key = key, Folder = folder, Revision = tf.Revision, Text = tf.Text,
-                    Modified = File.GetLastWriteTime(path), Doc = NoteDocument.Parse(tf.Text, NoteDocument.StemOf(path))
-                };
+                    revision = ownRevision;
+                    text = ownText;
+                }
+                var note = FromText(path, text, revision);
+                note.Modified = File.GetLastWriteTime(path);
+                return note;
             }
             catch (IOException) { return null; }
             catch (UnauthorizedAccessException) { return null; }
+        }
+
+        /// <summary>Builds a note from text already known, filling the same fields Load does.</summary>
+        public NoteFile FromText(string path, string text, string revision)
+        {
+            var key = KeyOf(path);
+            var folder = key.Contains('/') ? key.Substring(0, key.LastIndexOf('/')) : "";
+            return new NoteFile
+            {
+                Path = path, Key = key, Folder = folder, Revision = revision, Text = text,
+                Modified = DateTime.Now, Doc = NoteDocument.Parse(text, NoteDocument.StemOf(path))
+            };
         }
 
         public List<NoteFile> LoadAll() => Files().Select(Load).Where(n => n != null).Select(n => n!).ToList();
@@ -252,8 +271,16 @@ namespace KinetikNotes.Core
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
             var temp = path + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(value, Options));
-            File.Move(temp, path, true);
+            try
+            {
+                File.WriteAllText(temp, JsonSerializer.Serialize(value, Options));
+                for (int attempt = 1; ; attempt++)
+                {
+                    try { File.Move(temp, path, true); return; }
+                    catch (Exception ex) when (attempt < 4 && (ex is IOException || ex is UnauthorizedAccessException)) { Thread.Sleep(120); }
+                }
+            }
+            finally { try { if (File.Exists(temp)) File.Delete(temp); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
         }
     }
 }
