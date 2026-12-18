@@ -258,7 +258,6 @@ namespace KinetikNotes
             editor.TextArea.Caret.BringCaretToView();
         }
 
-        public bool IsEditing => editing;
         public (int Caret, int Length, int Selected) EditState => editor == null ? (-1, -1, -1) : (editor.CaretOffset, editor.Document.TextLength, editor.SelectionLength);
 
         public void EndEdit()
