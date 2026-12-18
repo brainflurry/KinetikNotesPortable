@@ -240,7 +240,7 @@ namespace KinetikNotes
             if (show && windows.TryGetValue(n.Key, out var w))
             {
                 w.Activate();
-                if (edit) w.BeginEdit(true);
+                if (edit) w.BeginEdit(false);
             }
             SaveLayoutSoon();
             NotesChanged?.Invoke();

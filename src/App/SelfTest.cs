@@ -163,6 +163,15 @@ namespace KinetikNotes
                     Shot(lib, "theme-" + slug + "-library.png", "Bg");
                 }
                 Check(Themes.Current.Name == "Signal light", "themes applied in turn");
+                // A new note opens ready to type: nothing selected, caret after all content.
+                var fresh = mgr.NewNote("# Focus check\n\n- [ ] ");
+                await Task.Delay(300);
+                var fw = mgr.OpenWindows.FirstOrDefault(w => w.IsEditing);
+                Check(fresh != null && fw != null, "new note opens in edit mode");
+                var es = fw!.EditState;
+                Check(es.Selected == 0, "new note: nothing selected");
+                Check(es.Caret == es.Length && es.Length > 0, "new note: caret at the end (" + es.Caret + "/" + es.Length + ")");
+                fw.EndEdit();
                 // New notes are named from the pattern in the settings.
                 mgr.Settings.NoteName = NameTemplate.Default;
                 var named = mgr.NewNote(edit: false, show: false);

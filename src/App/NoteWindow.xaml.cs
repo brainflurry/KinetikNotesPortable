@@ -237,9 +237,29 @@ namespace KinetikNotes
             ViewScroll.Visibility = Visibility.Collapsed;
             EditorHost.Visibility = Visibility.Visible;
             Activate();
-            editor.Focus();
-            if (selectAll) editor.SelectAll(); else editor.CaretOffset = editor.Document.TextLength;
+            if (IsVisible) Native.SetForegroundWindow(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+            FocusEditor(selectAll);
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
+            {
+                if (!editing || editor == null) return;
+                FocusEditor(selectAll && !dirty, !dirty);
+            }));
         }
+
+        void FocusEditor(bool selectAll, bool moveCaret = true)
+        {
+            if (editor == null) return;
+            Keyboard.Focus(editor.TextArea);
+            editor.TextArea.Focus();
+            if (moveCaret)
+            {
+                if (selectAll) editor.SelectAll(); else editor.CaretOffset = editor.Document.TextLength;
+            }
+            editor.TextArea.Caret.BringCaretToView();
+        }
+
+        public bool IsEditing => editing;
+        public (int Caret, int Length, int Selected) EditState => editor == null ? (-1, -1, -1) : (editor.CaretOffset, editor.Document.TextLength, editor.SelectionLength);
 
         public void EndEdit()
         {
